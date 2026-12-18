@@ -2,6 +2,9 @@
 
 A SAT solver project in Rattle. The starter executable prints `Hello, world!`.
 
+See the [solver design](docs/design.md) for the proposed strategy interface,
+worked example and implementation milestones.
+
 ## Build and run
 
 Use x86-64 Linux with AVX2 and install Bazelisk as `bazel`. Follow the upstream
