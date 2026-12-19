@@ -96,8 +96,8 @@ install -Dm755 "/toolchains/$revision/rattle" third_party/rattle/rattle/build/ra
 
 If you use a separate Docker volume for each revision, mount it at
 `/toolchains/$revision` when creating the container. For example, a
-volume named `sattle-rattle-$revision` can be mounted with
-`--volume "sattle-rattle-$revision:/toolchains/$revision:ro"` on `docker run`.
+volume named `sattle-rattle-${revision}` can be mounted with
+`--volume "sattle-rattle-${revision}:/toolchains/${revision}:ro"` on `docker run`.
 
 The saved Rattle executable includes the AnTT code it needs for Bazel
 checks. To invoke AnTT separately, also save the executable at
