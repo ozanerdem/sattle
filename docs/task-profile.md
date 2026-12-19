@@ -56,13 +56,7 @@ the declaration's format. The reviewer judges the explanation and prose.
 
 ## CI
 
-Hosted CI checks generated regions, runs the checker tests and compiles
-and executes a temporary Rust compatibility copy of the example. This
-checks the shared subset only. Native verification requires the pinned
-Rattle compiler and x86-64 Linux with AVX2.
-
-For native CI, configure an isolated, ephemeral runner with Bazelisk as
-`bazel`, the bootstrap prerequisites, at least 32 GiB RAM and the label
-`sattle-rattle`. Set the repository Actions variable `SATTLE_NATIVE_CI`
-to `true` to enable the native job. It bootstraps the pinned compiler
-and runs the Bazel example. Until enabled, that job appears as skipped.
+Hosted CI checks generated regions, runs the checker tests and executes a
+temporary Rust compatibility copy of the example. Run checks that require
+the pinned Rattle compiler in [Docker on macOS](../README.md#use-docker-on-macos).
+Record the configuration and results in the task evidence.

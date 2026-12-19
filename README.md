@@ -97,7 +97,7 @@ session checks the sequence of requests without solving a formula. After
 [bootstrapping Rattle](#build-the-starter), run
 
 ```sh
-bazel run //examples/strategies:strategies
+bazel run --jobs=1 //examples/strategies:strategies
 ```
 
 The expected output is `Strategy examples passed`. See the
@@ -272,29 +272,24 @@ without a model means UNKNOWN. A failed walk cannot establish UNSAT.
 
 ## Build the starter
 
-Use x86-64 Linux with AVX2 and install Bazelisk as `bazel`. Follow the upstream
-bootstrap prerequisites for Rust, GCC, and the GNU command-line tools. Allow
-32 GiB of memory and several hours for the initial compiler bootstrap. [Rattle build instructions](https://github.com/anthropics/rattle/tree/main/rattle#building-from-source)
-
-From the repository root, initialize the pinned checkout and build the compiler once.
+Use [Docker on macOS](#use-docker-on-macos) to run the pinned Rattle
+compiler in an amd64 Linux container. After bootstrapping the compiler,
+build and run the starter from the repository root inside the container.
 
 ```sh
-git submodule update --init
-(
-    cd third_party/rattle/antt &&
-    rustup target add x86_64-unknown-linux-musl &&
-    cd ../rattle &&
-    ./bootstrap.sh
-)
-```
-
-Build and run the starter program from the repository root.
-
-```sh
-bazel run //:sattle
+bazel run --jobs=1 //:sattle
 ```
 
 The starter target uses Rattle's unproved build mode.
+
+### Use Docker on macOS
+
+The container needs to execute x86-64 code with AVX2. On Apple Silicon,
+the setup in the [Docker walkthrough](docs/tasks/issue-8/WALKTHROUGH.md#start-docker-on-macos)
+uses Lima and Rosetta for that translation. It has run an AVX2 probe with
+a two-CPU, 10 GiB VM and 16 GiB of guest swap. The first compiler bootstrap
+on that configuration is still being verified. Reuse the container for
+later builds so it keeps the bootstrapped compiler.
 
 ### Check the Rattle toolchain
 
@@ -302,8 +297,8 @@ After bootstrapping the compiler, build the library to check its proof,
 then run the Bazel test to exercise both inputs to the same function.
 
 ```sh
-bazel build //toolchain/smoke:smoke
-bazel test //toolchain/smoke:smoke_test --test_output=all
+bazel build --jobs=1 //toolchain/smoke:smoke
+bazel test --jobs=1 //toolchain/smoke:smoke_test --test_output=all
 ```
 
 The library promises that the function terminates without panicking and
@@ -323,7 +318,7 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 - **Planned after the first release** — [Preprocessing](https://github.com/ozanerdem/sattle/issues/28) and [inprocessing](https://github.com/ozanerdem/sattle/issues/31).
 - **Implemented** — A pinned Rattle toolchain and
   [starter executable](src/main.rt) that prints `Hello, world!`.
-- **Awaiting native verification** — [Bazel proof and runtime test targets](toolchain/smoke/BUILD.bazel)
+- **Awaiting Docker verification** — [Bazel proof and runtime test targets](toolchain/smoke/BUILD.bazel)
   for the same Boolean function.
 - **Example only** — [Rattle strategies and a scripted session](examples/strategies/src/main.rt). The example has not yet been built with Rattle.
 - **Missing** — [DIMACS input and model checking](https://github.com/ozanerdem/sattle/issues/2).

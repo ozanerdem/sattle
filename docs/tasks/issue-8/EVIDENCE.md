@@ -38,19 +38,24 @@ retains the passing assertion.
 `python3 -B -m unittest discover -s scripts` passed all three tests.
 The marked example regions did not change.
 
-## Native results pending
+## Docker on macOS
 
-The required x86-64 Linux AVX2 environment with the bootstrapped Rattle
-compiler was unavailable. The optional native CI job is disabled and
-the repository has no registered self-hosted runner. The
-[walkthrough](WALKTHROUGH.md) lists the native commands, expected results
-and both deliberate failure checks. The Rust runs cover the shared
-syntax and runtime behavior of the fixtures.
+On an Apple M5 Mac with 16 GB of physical RAM, Lima 2.3.0 ran Docker
+Engine 29.10.2 in a VM configured with two CPUs, 10 GiB of RAM and 16 GiB
+of swap. The Ubuntu 24.04 `linux/amd64` container reported `x86_64` and
+executed a 256-bit integer `vpxor` instruction through Rosetta. The
+container fetched Sattle commit `e97fc91b871bc86711934436c39ebae6e068063a`
+and the pinned Rattle revision above. The bootstrap started with
+`JOBS=1 CARGO_BUILD_JOBS=1`. Compiler and Bazel results are pending.
+
+The [walkthrough](WALKTHROUGH.md) lists the container setup, expected
+results and both deliberate failure checks. The observed Rust runs
+cover the shared syntax and runtime behavior of the fixtures.
 
 The library's Bazel rule declares no additional proof axioms and uses
-Rattle's core proof tactic. A native build is needed to record the
+Rattle's core proof tactic. The Docker run will record the
 verifier output and any reported axioms. The contract covers the return
 value and totality of the fixture function. The starter and the runtime
 smoke harness use unproved builds.
 
-README updated — Verification roadmap, the strategy example command, Build the starter and Current status describe the smoke targets and the pending native checks. The README check and Rust compatibility runs passed.
+README updated — Verification roadmap, the strategy example command, Build the starter and Current status describe the smoke targets and the Docker workflow on macOS. The README check and Rust compatibility runs passed. The amd64 container and AVX2 probe passed.
