@@ -57,7 +57,7 @@ python3 -B -m unittest discover -s scripts
   the [extended input](fixtures/extra-clause.cnf). Assuming variable 3
   false forces variable 4 true without a conflict, so the step fails RUP.
   The step satisfies the broader resolution asymmetric tautology (RAT)
-  rule because no previous clause contains `-3). DRAT-trim accepts this
+  rule because no previous clause contains `-3`. DRAT-trim accepts this
   trace with `-I -f` and rejects it when `-U` is added.
 
 The Rattle checker in [issue #24](https://github.com/ozanerdem/sattle/issues/24)

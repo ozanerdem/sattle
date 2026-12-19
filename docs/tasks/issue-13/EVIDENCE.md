@@ -50,13 +50,21 @@ python3 scripts/check_refutation.py --drat-trim "$DRAT_TRIM" \
   external checker ran. The format tests also rejected a deletion and
   an addition after the empty clause.
 - `git diff --check` passed.
+- The [hosted workflow's Rust compatibility check](../../../.github/workflows/readme.yml)
+  also passed locally. Compiling and running the example after removing
+  its dialect marker printed `Strategy examples passed`.
 - `bazel run //examples/strategies:strategies` exited 127 because Bazel
   was unavailable. The pinned Rattle compiler also requires a
   bootstrapped x86-64 Linux host with AVX2.
 
 These results cover the recorded fixtures and the external tool's
-verdicts. The [verification plan](../../design.md#verification-plan)
-tracks the proof of the Rattle checker and validation in a separate
-process.
+verdicts. Two direct checks with `-I -f -U` also showed why the script
+checks the proof format and exit code. DRAT-trim reported `s VERIFIED`
+with exit 0 on the truncated proof. With an input containing only an
+empty clause (`p cnf 1 1` followed by `0`) and a proof containing only
+`0`, DRAT-trim reported `s VERIFIED` with exit 1. The acceptance script
+returned exit 1 in both cases. The
+[verification plan](../../design.md#verification-plan) tracks the proof
+of the Rattle checker and validation in a separate process.
 
 README updated — Current status links the external check demonstrated by the fixture suite.
