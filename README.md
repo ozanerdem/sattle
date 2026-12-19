@@ -1,9 +1,9 @@
 # Sattle
 
-Sattle is a SAT solver under development in Rattle. Its goal is to let
-you change how the solver chooses variables, tries truth values and
-restarts a search while keeping one conflict-driven clause learning
-(CDCL) engine responsible for deductions and proofs.
+Sattle is a SAT solver under development in Rattle. The goal is to let
+you change which variable to try next, which value to try first and when
+to restart. One conflict-driven clause learning (CDCL) engine will make
+deductions and produce evidence for each answer.
 
 ## Current status
 
@@ -21,7 +21,26 @@ The examples below preview the proposed interface. You can
 [build the starter](#build-the-starter) today or follow the
 [first solver milestone](https://github.com/ozanerdem/sattle/issues/1).
 
-## Preview — two strategies, one formula
+## Verification roadmap
+
+The starter runs with proofs disabled. We plan to verify Sattle in
+three stages, beginning with the evidence a user can check.
+
+1. **Certified answers.** Prove the [model](https://github.com/ozanerdem/sattle/issues/10)
+   and [refutation](https://github.com/ozanerdem/sattle/issues/24) checkers correct
+   for decoded inputs. A [separate process](https://github.com/ozanerdem/sattle/issues/25)
+   must validate each candidate against the original formula before the
+   driver publishes SAT or UNSAT. Parsing and I/O remain trusted.
+2. **Verified deductions.** Prove that normalization, propagation,
+   learning and undo preserve the solver's logical invariants.
+3. **Strategy-independent soundness.** Prove that every completed answer
+   is correct for any policy using the checked interface. A policy can
+   still waste time or stop with UNKNOWN.
+
+See the [proof boundaries](docs/design.md#verification-plan) and
+[task dependencies](docs/tasks.md).
+
+## How the first decision can cause a conflict
 
 Can we assign truth values to `x`, `y` and `z` so that all three clauses
 hold? In DIMACS CNF, the numbers `1`, `2` and `3` stand for those variables.
@@ -62,17 +81,17 @@ s SATISFIABLE
 v -1 -2 3 0
 ```
 
-You can check the model directly. The literal `-1` satisfies the first two
-clauses and `3` satisfies the last. The positive strategy can instead return
+You can check the proposed answer directly. The literal `-1` satisfies the first two
+clauses and `3` satisfies the last. The value of `y` no longer matters, so the positive strategy can also return
 `v -1 2 3 0`.
 
 The [solver design](docs/design.md) also describes how Sattle will produce
 a checkable refutation for an unsatisfiable formula and return `UNKNOWN`
 if stopped before reaching a conclusion.
 
-## Library preview — write a strategy
+## How to write a strategy with the proposed API
 
-Write strategies in Rattle. The [standalone example](examples/strategies/src/main.rt)
+The [standalone example](examples/strategies/src/main.rt)
 uses Rattle’s `#![dialect(Rust)]` and defines a proposed API. Its scripted
 session checks the sequence of requests without solving a formula. After
 [bootstrapping Rattle](#build-the-starter), the intended command is
@@ -81,7 +100,7 @@ session checks the sequence of requests without solving a formula. After
 bazel run //examples/strategies:strategies
 ```
 
-### Implement one method
+### Choose the next request in `Strategy::next`
 
 Keep the schedule in your strategy. Each time the engine is ready for a
 request, you get a read-only view and the previous request’s report.
@@ -207,7 +226,7 @@ pub fn drive<S: Session, P: Strategy>(
 ```
 <!-- readme:end driver -->
 
-### Try a different algorithm — local search
+### How a random walk searches for a model
 
 Changing polarity or restart frequency still gives you CDCL. A random
 walk starts with a complete assignment and flips a variable in an

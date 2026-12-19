@@ -10,16 +10,7 @@ to try and which polarity to prefer without touching propagation or proof
 generation. The first interface operates on whole stretches of search.
 This keeps strategy calls out of the loop that visits clauses.
 
-## Writing strategies in Rattle
-
-The engine, public interface, built-in policies and user strategies all
-use Rattle. The [strategy example](../examples/strategies/src/main.rt)
-sketches a generic driver over a session and a policy. Its scripted
-session tests scheduling only. The example omits variable lookup and
-certificate access, and its separate local walk is outside the first
-release. Confirm the proposed signatures with the pinned compiler.
-
-## What a strategy sees
+## Why a single decision can trigger several deductions
 
 Consider the three clauses (¬x ∨ y), (¬x ∨ ¬y) and (x ∨ z). No unit
 clause forces an initial choice. Ask the engine to search for one decision
@@ -38,6 +29,106 @@ A second strategy can try x false first and avoid that conflict. Keep this
 example as a regression for both the decision boundary and the difference
 between strategies. The initial engine requires a total assignment before
 reporting SAT.
+
+## Verification plan
+
+In the example, a checker can verify a model with x false and z true
+without replaying the conflict. It still needs a value for y because
+Sattle requires a total assignment. A separate process will check the
+answer against the original input before the driver publishes it.
+All three levels are proposals. The starter skips proofs.
+
+### Level 1 — Check each answer against the original formula
+
+Use AnTT, Rattle’s proof language, to define the shared model. The original formula F
+contains a declared count n and a list of clauses. A literal pairs a
+variable in 1 through n with a sign. Validate the range before conversion,
+including the most negative signed integer. Zero terminates a clause.
+A ghost field records a proof that the index is positive without taking
+space at runtime. A separate contract relates the index to the formula’s
+upper bound n.
+
+A model M assigns exactly one Boolean to every declared variable. A
+clause holds if any literal holds. A formula holds if every clause holds.
+Thus an empty clause fails and an empty conjunction succeeds. F entails
+a clause when every model of F satisfies it.
+
+Prove two contracts over decoded inputs in Rattle using AnTT.
+
+| Candidate | Required theorem |
+| --- | --- |
+| SAT with M | The model checker accepts exactly the total assignments satisfying F. |
+| UNSAT with a reverse unit propagation (RUP) trace P | If the RUP checker accepts P against F, no model satisfies F. |
+
+RUP checks whether a proposed clause follows
+from earlier clauses. For example, to check the learned unit ¬x, assume
+x is true. The first two clauses force both y and ¬y. That contradiction
+shows why adding ¬x cannot remove a model.
+
+For each addition, start again by assuming all its literals are false.
+Contradictory assumptions already give conflict. Otherwise scan only
+preceding clauses for units. Each forced literal preserves every model
+extending the assignment. A conflict therefore proves entailment. Only
+then append the clause. Induction preserves the models of F until an
+accepted empty clause rules them all out. Require that final step even
+when F contains an empty clause.
+
+Keep proved libraries independent of unproved crates, solver watches and
+trail state. Prove that the pure checks terminate without panicking.
+Each successful propagation assigns a previously free variable. Each
+replay step consumes one entry in the finite proof. Record axioms and demonstrate a false contract fails
+verification. Keep an external checker for independent acceptance tests.
+
+The driver preserves the original bytes independently of search, including
+for stdin. The standalone checker reads those bytes and the complete
+candidate. Publish a conclusion only after matching the claim to successful
+validation. Reject missing, malformed or trailing evidence. Checker or I/O
+failure is an error. A stopped run needs no certificate. Document trust in
+decoding, serialization, process supervision, the Rattle frontend and
+execution environment. A theorem over decoded values alone cannot establish
+that the bytes were interpreted correctly.
+
+### Level 2 — Prove that deductions preserve solutions consistent with the trail
+
+Give mutable storage an abstract model. Test these obligations during
+Level 1 and prove them later using contracts over old and new state.
+
+| Operation | Required invariant or transition |
+| --- | --- |
+| Normalize or learn | The working database and F have exactly the same models over the declared range. Prove resolution soundness separately from the first-UIP and jump properties. |
+| Enqueue | Each variable occurs at most once on the trail. The reason for an implication belongs to this database and was unit immediately before that entry. |
+| Propagate | Preserve every model extending the incoming trail. Return closure or establish that no model extends that trail. A conflict above root alone cannot establish UNSAT. |
+| Undo or restart | Retain exactly the intended prefix, repair assignments, reasons and cursor, and preserve learned clauses and proof history. |
+
+Compare watched propagation with a full scan. Require agreement on
+conflict or on the conflict-free closure, allowing different reasons
+and processing orders. Keep temporary watch repairs private.
+
+### Level 3 — Prove that answers remain sound under any strategy
+
+A strategy can request a restart even at level zero. The engine must
+reject that request before it changes the session. Validate every raw
+request against the current state at runtime. Rattle preconditions impose obligations on verified
+callers and do not perform these checks. Keep validated operations private
+and consume them before their supporting state can change. Public status
+is an observation. Only the checker can authorize a certified answer.
+
+Prove rejection leaves the entire session unchanged and acceptance
+preserves its invariants. Return control only when propagation has finished and no conflict remains, or when the session ends. Induction
+over finite request sequences then gives the target theorem for every
+policy using this interface. Every published SAT model satisfies F and
+every published UNSAT result implies F has no model. UNKNOWN makes no
+claim. This abstract argument still requires a proof that the concrete
+engine implements each transition. A policy can still restart forever or never return control.
+
+## Writing strategies in Rattle
+
+The engine, public interface, built-in policies and user strategies all
+use Rattle. The [strategy example](../examples/strategies/src/main.rt)
+sketches a generic driver over a session and a policy. Its scripted
+session tests scheduling only. The example omits variable lookup and
+certificate access, and its separate local walk is outside the first
+release. Confirm the proposed signatures with the pinned compiler.
 
 ## Ownership and requests
 
@@ -111,7 +202,8 @@ using reverse unit propagation (RUP). For each learned clause, assuming
 all its literals false must yield a contradiction by unit propagation
 using previous clauses. End with the empty clause. Check the proof against
 the original input with an independent checker in the acceptance suite.
-This checks a particular run. It does not prove the Rattle implementation.
+Checking one trace establishes a result for that input. Level 1 also
+requires a general proof of the checker's soundness.
 
 **UNKNOWN** makes no satisfiability claim. Malformed input, failed output
 and failed validation are errors. Never reinterpret any of these as UNSAT.
@@ -124,12 +216,12 @@ earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) fo
 
 | Deliverable | Depends on | Acceptance evidence |
 | --- | --- | --- |
-| A. Read DIMACS and check models | — | Parse a clause spanning lines, unused variables, duplicates, a tautology, an empty clause and zero clauses. Reject malformed counts and invalid models. |
+| A. Read DIMACS and check models | — | Prove model checking over the shared CNF semantics. Parse a clause spanning lines, unused variables, duplicates, a tautology, an empty clause and zero clauses. Reject malformed counts and invalid models. |
 | B. Propagate and undo decisions | A | Compare watched propagation with a full clause scan on small formulas. Check conflicts, reasons and restoration after undo. |
-| C. Learn and certify | B | Reproduce the worked example and a backjump skipping an unrelated decision. Independently check refutations for contradictory units and all four sign combinations of a two-variable clause together. |
-| D. Drive bounded search | C | Run both strategies through the same requests. Compare uninterrupted and sliced runs with identical decisions. Verify rejected requests preserve state and a forced stop yields UNKNOWN. |
-| E. Expose the solver CLI | D | Run SAT, UNSAT, stopped and malformed fixtures end to end. Check models and proofs outside the solver and document invocation and exit codes in the README. |
-| F. Exercise strategy interactions | D | Enumerate all subsets of the eight nonempty, non-tautological clauses over two variables without repeated variables. Compare completed runs to truth tables and replay seeded sequences including invalid requests. |
+| C. Learn and certify | B2 for learning, A4 for the RUP proof | Prove the independent RUP checker sound. Reproduce the worked example and a backjump skipping an unrelated decision. Independently check refutations for contradictory units and all four sign combinations of a two-variable clause together. |
+| D. Drive bounded search | A3, C3 | Run both strategies through the same requests. Compare uninterrupted and sliced runs with identical decisions. Verify rejected requests preserve state and a forced stop yields UNKNOWN. |
+| E. Expose the solver CLI | D, standalone checker | Run SAT, UNSAT, stopped and malformed fixtures end to end. Check models and proofs outside the solver and document invocation and exit codes in the README. |
+| F. Exercise strategy interactions | D, standalone checker | Enumerate all subsets of the eight nonempty, non-tautological clauses over two variables without repeated variables. Compare completed runs to truth tables and replay seeded sequences including invalid requests. |
 
 For F, save the CNF and request trace for any mismatch. Check a stopped
 run for safe interruption separately from completed answers. For future

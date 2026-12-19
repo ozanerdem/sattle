@@ -1,21 +1,31 @@
 # Sattle’s first solver
 
-**Root epic S [#1](https://github.com/ozanerdem/sattle/issues/1) — Solve one DIMACS formula under either of two strategies.**
-Both strategies must drive the same single-threaded Rattle CDCL engine. A
-completed run produces a checked total model or an independently checkable
-refutation. A stopped run makes no claim. The root requires both the CLI
-tests and the strategy interaction suite to pass on the integrated revision.
+The [first release](https://github.com/ozanerdem/sattle/issues/1) must
+solve one DIMACS formula with either strategy using the same single-threaded
+Rattle engine. Before the driver reports SAT, a separate process must check
+a total assignment against the original formula. For UNSAT it must check
+a refutation by reverse unit propagation (RUP). A stopped run makes no
+claim.
 
-The [design](design.md) defines the behavior. The letters below match its
-milestones. Start with A1 to establish a way to test every engine change.
-C1 can proceed independently using hand-written certificates. After A2,
-model checking and trail work can proceed separately. After D3, the CLI
-and interaction tests can proceed separately.
+Level 1 requires proofs that both checkers are sound for decoded inputs.
+Run the CLI tests and the strategy interaction suite on the same integrated
+revision. The [verification plan](design.md#verification-plan) explains
+which parts of the system remain trusted.
 
-## Tracker mapping
+## Where to start
+
+- Start the Rattle tests (#8) and the independent external proof checker
+  (#13) in parallel.
+- Once the tests run, develop the parser (#9) and mathematical definitions
+  (#23) in parallel. Both certificate checkers use those definitions.
+- Test the standalone checker (#25) with hand-written candidates while
+  search is under development. The CLI (#19) and exhaustive strategy tests
+  (#21) require both search and the checker.
+
+## Which tasks depend on earlier work?
 
 GitHub tracks each section as an epic and each row as a sub-issue.
-The second column lists direct prerequisites by task ID. GitHub’s native
+The second column lists each task’s direct prerequisites. GitHub’s native
 dependencies determine readiness. Run the pick-next-task controller for
 the current list of available tasks.
 
@@ -23,9 +33,10 @@ the current list of available tasks.
 
 | Task | Blocked by | Acceptance evidence |
 | --- | --- | --- |
-| A1 [#8](https://github.com/ozanerdem/sattle/issues/8) Establish a Rattle test target | — | On the pinned x86-64 Linux AVX2 toolchain, run the starter and a small Bazel test using the same Rattle library. Demonstrate that a deliberately failing assertion fails the test, restore it and document the passing commands and bootstrap revision. |
-| A2 [#9](https://github.com/ozanerdem/sattle/issues/9) Parse and retain the original formula | A1 | Read clauses across lines and multiple clauses per line. Preserve declared variables, duplicates, tautologies and empty clauses. Distinguish `p cnf 0 0` from `p cnf 0 1` followed by `0`. Reject invalid headers, counts, overflow, out-of-range literals and missing terminators. |
-| A3 [#10](https://github.com/ozanerdem/sattle/issues/10) Check a total model against the original formula | A2 | Evaluate every original clause without consulting solver state. Accept a satisfying assignment including unused variables and the empty model for zero variables and clauses. Reject missing, inconsistent, out-of-range or falsifying assignments and every model of an empty clause. |
+| A1 [#8](https://github.com/ozanerdem/sattle/issues/8) Establish a Rattle test target | — | On the pinned x86-64 Linux AVX2 toolchain, run the starter and a small Bazel test using the same Rattle library. Demonstrate that a deliberately failing assertion fails the test, restore it and document the passing commands and bootstrap revision. Also build a proved library, show a false postcondition fails and restore a passing proof. |
+| A2 [#9](https://github.com/ozanerdem/sattle/issues/9) Parse and retain the original formula | A1 | Preserve original bytes including stdin and document decoding assumptions. Read clauses across lines and multiple clauses per line. Preserve declared variables, duplicates, tautologies and empty clauses. Distinguish `p cnf 0 0` from `p cnf 0 1` followed by `0`. Reject invalid headers, counts, overflow, out-of-range literals and missing terminators. |
+| A3 [#10](https://github.com/ozanerdem/sattle/issues/10) Check a total model against the original formula | A2, A4 | Prove the total checker accepts exactly satisfying total models of the decoded input. Evaluate every original clause without consulting solver state. Accept a satisfying assignment including unused variables and the empty model for zero variables and clauses. Reject missing, inconsistent, out-of-range or falsifying assignments and every model of an empty clause. |
+| A4 [#23](https://github.com/ozanerdem/sattle/issues/23) Define CNF semantics and bounded literals in AnTT | A1 | Prove range and sign conversion, including zero and overflow cases. Define satisfaction, entailment and equivalence over the declared range. Show the empty clause and empty conjunction differ. |
 
 ## B [#3](https://github.com/ozanerdem/sattle/issues/3) — Propagate and undo decisions
 
@@ -34,15 +45,16 @@ the current list of available tasks.
 | B1 [#11](https://github.com/ozanerdem/sattle/issues/11) Build the working database and reversible trail | A2 | Normalize only the working copy. Test duplicates collapsing to units, tautology removal and stable clause IDs. Record levels, reasons and cursor. Undo two nested decisions one level at a time and verify the surviving prefix, cleared reasons and next propagation position. |
 | B2 [#12](https://github.com/ozanerdem/sattle/issues/12) Load and propagate with two watched literals | B1 | Handle empty clauses, repeated and contradictory units and implication chains at load. Exercise satisfied, moved, unit and conflicting watches before and after undo. Compare conflict status and conflict-free closure with a full scan on small CNFs. Check each reason against its trail prefix and count processed literals separately from watch visits. |
 
-## C [#4](https://github.com/ozanerdem/sattle/issues/4) — Learn and certify
+## C [#4](https://github.com/ozanerdem/sattle/issues/4) — Learn clauses and prove when a formula is unsatisfiable
 
 | Task | Blocked by | Acceptance evidence |
 | --- | --- | --- |
 | C1 [#13](https://github.com/ozanerdem/sattle/issues/13) Establish independent refutation checks | — | Pin and document an external checker and invocation against the original DIMACS. Accept a hand-written additions-only RUP trace for the four binary sign combinations on two variables. Reject an unsupported addition and require a final empty clause. Explicitly test RUP if the checker also permits broader DRAT steps. |
 | C2 [#14](https://github.com/ozanerdem/sattle/issues/14) Analyze a non-root conflict and assert the first UIP clause | B2, C1 | Resolve through live reasons in reverse trail order. Verify each addition by RUP against preceding clauses. Reproduce the learned unit and root implications in the worked example. Include a non-unit case that jumps over an unrelated level, attaches watches and immediately asserts the remaining literal. Retain learned clauses. |
 | C3 [#15](https://github.com/ozanerdem/sattle/issues/15) Close root conflicts with a checked proof | C2 | Log additions in derivation order and terminate with the empty clause. Independently check refutations from an input empty clause, contradictory units and the four binary sign combinations. Exercise a root conflict reached after learning. Treat proof production or validation failure as an error. |
+| C4 [#24](https://github.com/ozanerdem/sattle/issues/24) Prove soundness of additions-only RUP checking | A4, C1 | Prove that propagation preserves every model extending the current assignment. Show that each accepted addition follows from earlier clauses and that a final empty clause rules out every model. Compare with C1 on valid, circular, reordered, truncated and RAT-only traces. |
 
-## D [#5](https://github.com/ozanerdem/sattle/issues/5) — Drive bounded search
+## D [#5](https://github.com/ozanerdem/sattle/issues/5) — Let strategies pause and resume search
 
 | Task | Blocked by | Acceptance evidence |
 | --- | --- | --- |
@@ -61,15 +73,29 @@ fixture to exercise the restart policy.
 
 | Task | Blocked by | Acceptance evidence |
 | --- | --- | --- |
-| E1 [#19](https://github.com/ozanerdem/sattle/issues/19) Replace the greeting with a one-formula solver | D3 | Select either strategy and expose slice and request limits. Test status, model and proof output and distinct documented exit behavior for SAT, UNSAT, UNKNOWN and errors. Include malformed input, invalid options and failed output. Update README examples and distinguish tested behavior from proposals. |
-| E2 [#20](https://github.com/ozanerdem/sattle/issues/20) Verify the executable from outside the engine | E1 | Run both strategies as processes on SAT, UNSAT, stopped and malformed fixtures. Check exit codes and parse output independently. Evaluate models over the original variables and clauses and run C1 on proofs. Reject corrupted artifacts. Confirm stopped and error cases publish no certificate of a conclusion. |
+| E1 [#19](https://github.com/ozanerdem/sattle/issues/19) Replace the greeting with a one-formula solver | D3, E3 | Publish an answer only if the checker accepts the evidence for that claim. Select either strategy and expose slice and request limits. Test status, model and proof output and distinct documented exit behavior for SAT, UNSAT, UNKNOWN and errors. Include malformed input, invalid options and failed output. Update README examples and distinguish tested behavior from proposals. |
+| E2 [#20](https://github.com/ozanerdem/sattle/issues/20) Verify the executable from outside the engine | E1 | Run both strategies as processes on SAT, UNSAT, stopped and malformed fixtures. Check exit codes and parse output independently. Evaluate models over the original variables and clauses and run C1 on proofs. Reject corrupted artifacts, swapped inputs and checker failures. Confirm stopped and error cases publish no certificate of a conclusion. |
+| E3 [#25](https://github.com/ozanerdem/sattle/issues/25) Check certificates in a standalone Rattle process | A3, C4 | Read original DIMACS and complete evidence independently of search. Test both claims, invalid input, trailing data and I/O failure. Record invocation and trusted boundaries. |
 
-## F [#7](https://github.com/ozanerdem/sattle/issues/7) — Exercise strategy interactions
+## F [#7](https://github.com/ozanerdem/sattle/issues/7) — Test both strategies against truth tables and replay failures
 
 | Task | Blocked by | Acceptance evidence |
 | --- | --- | --- |
-| F1 [#21](https://github.com/ozanerdem/sattle/issues/21) Exhaust the two-variable formula family | D3 | Generate the four units and four binary clauses without repeated variables or tautologies. Cover all 256 subsets including the empty set. Evaluate all four assignments independently and require both strategies to finish and agree for all 512 runs. Check every model and refutation. Report UNKNOWN separately as incomplete coverage. |
+| F1 [#21](https://github.com/ozanerdem/sattle/issues/21) Exhaust the two-variable formula family | D3, E3 | Generate the four units and four binary clauses without repeated variables or tautologies. Cover all 256 subsets including the empty set. Evaluate all four assignments independently and require both strategies to finish and agree for all 512 runs. Check every model and refutation with the standalone checker. Report UNKNOWN separately as incomplete coverage. |
 | F2 [#22](https://github.com/ozanerdem/sattle/issues/22) Replay and reduce mixed request sequences | F1 | Generate bounded seeded sequences including invalid calls, restart, stop and inspection after termination. Check invariants at every boundary and completed answers against the oracle. Treat intentional interruption separately. Demonstrate replay and reduction on an injected mismatch, saving original and reduced CNF and trace, strategy, slice and seed. |
+
+## What remains to prove about search and strategies?
+
+These follow-ups are outside the first solver epic. Each starts a longer
+proof effort. Neither closes an entire verification level.
+
+- **Level 2** starts with [#26](https://github.com/ozanerdem/sattle/issues/26)
+  after #1. Prove normalization preserves the original models. Extend
+  that invariant through trail updates, propagation, learning and undo.
+- **Level 3** starts with [#27](https://github.com/ozanerdem/sattle/issues/27)
+  after #26. Prove the abstract request theorem for finite traces under
+  explicit transition assumptions. Prove that the engine meets those assumptions
+  using the Level 2 results before claiming strategy-independent soundness.
 
 ## Evidence for each leaf
 
@@ -80,6 +106,10 @@ explain the change in the adjacent `WALKTHROUGH.md`. For each operation
 document preconditions, restart behavior, stopping points and how to check
 the result. Include an unexpected call order. Update the design if the
 contract changes.
+
+For proved targets record theorem statements, the pinned compiler,
+proof commands, axioms and remaining trusted code. Separate verified
+claims from fixture results and unproved builds.
 
 Use original solver code and tests. Keep reference implementations outside
 Sattle. The unproved Bazel target and run-specific certificates give no
