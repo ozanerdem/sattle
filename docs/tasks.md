@@ -1,4 +1,16 @@
-# Sattle’s first solver
+# Sattle roadmap
+
+Sattle aims to let researchers combine solving techniques and compare
+strategies without changing the engine. A strategy can adapt its next
+request to the effects of earlier ones. The default strategy must use
+the same public interface as a strategy written by a researcher.
+
+## What the first release demonstrates
+
+The first comparison varies branching and restart decisions. On the
+[worked example](design.md#why-a-single-decision-can-trigger-several-deductions),
+one policy encounters a conflict that the other avoids. Use the request
+traces to explain the difference and check each answer independently.
 
 The [first release](https://github.com/ozanerdem/sattle/issues/1) must
 solve one DIMACS formula with either strategy using the same single-threaded
@@ -83,6 +95,15 @@ fixture to exercise the restart policy.
 | --- | --- | --- |
 | F1 [#21](https://github.com/ozanerdem/sattle/issues/21) Exhaust the two-variable formula family | D3, E3 | Generate the four units and four binary clauses without repeated variables or tautologies. Cover all 256 subsets including the empty set. Evaluate all four assignments independently and require both strategies to finish and agree for all 512 runs. Check every model and refutation with the standalone checker. Report UNKNOWN separately as incomplete coverage. |
 | F2 [#22](https://github.com/ozanerdem/sattle/issues/22) Replay and reduce mixed request sequences | F1 | Generate bounded seeded sequences including invalid calls, restart, stop and inspection after termination. Check invariants at every boundary and completed answers against the oracle. Treat intentional interruption separately. Demonstrate replay and reduction on an injected mismatch, saving original and reduced CNF and trace, strategy, slice and seed. |
+
+## How to extend the strategy interface
+
+After the first release, use research questions to identify missing
+operations or observations. For example, comparing two ways to schedule
+clause simplification would require the engine to expose that technique.
+Once it does, both schedules should be expressible through the public
+interface. Follow the [design criteria](design.md#how-strategies-combine-techniques)
+for each proposed operation. This example adds no release dependency.
 
 ## What remains to prove about search and strategies?
 

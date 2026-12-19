@@ -8,23 +8,12 @@ Following [Tactix](https://arxiv.org/abs/2610.24369), Sattle will separate
 the implementation of solving techniques from the strategies that combine
 them. A strategy will observe the effects of each technique and use those
 results to decide what to try next. The engine will enforce the rules
-for each technique and produce evidence for its answers. The default strategy will use the same interface as any other.
+for each technique and produce evidence for its answers. The default
+strategy will use the same interface as any other.
 
 The first milestone focuses on conflict-driven clause learning (CDCL).
 Two strategies will use the same engine to explore how branching choices
 and restart schedules affect search.
-
-## Current status
-
-- **Implemented** — A pinned Rattle toolchain, a Bazel target and a
-  [starter executable](src/main.rt) that prints `Hello, world!`.
-- **Example only** — [Rattle strategies and a scripted session](examples/strategies/src/main.rt). The example has not yet been built with Rattle.
-- **Missing** — [Rattle tests, DIMACS input and model checking](https://github.com/ozanerdem/sattle/issues/2).
-- **Missing** — [Propagation and backtracking](https://github.com/ozanerdem/sattle/issues/3),
-  [clause learning and checked UNSAT proofs](https://github.com/ozanerdem/sattle/issues/4).
-- **Missing** — [Strategy requests and bounded search](https://github.com/ozanerdem/sattle/issues/5),
-  the [solver CLI](https://github.com/ozanerdem/sattle/issues/6) and
-  [strategy interaction tests](https://github.com/ozanerdem/sattle/issues/7).
 
 The examples below preview the proposed interface. You can
 [build the starter](#build-the-starter) today or follow the
@@ -311,3 +300,15 @@ The starter target uses Rattle's unproved build mode.
 Edit the marked regions in [the Rattle example](examples/strategies/src/main.rt),
 then run `python3 scripts/check_readme.py --write`. Follow the
 [documentation checks](docs/task-profile.md) for behavior and status changes.
+
+## Current status
+
+- **Implemented** — A pinned Rattle toolchain, a Bazel target and a
+  [starter executable](src/main.rt) that prints `Hello, world!`.
+- **Example only** — [Rattle strategies and a scripted session](examples/strategies/src/main.rt). The example has not yet been built with Rattle.
+- **Missing** — [Rattle tests, DIMACS input and model checking](https://github.com/ozanerdem/sattle/issues/2).
+- **Missing** — [Propagation and backtracking](https://github.com/ozanerdem/sattle/issues/3),
+  [clause learning and checked UNSAT proofs](https://github.com/ozanerdem/sattle/issues/4).
+- **Missing** — [Strategy requests and bounded search](https://github.com/ozanerdem/sattle/issues/5),
+  the [solver CLI](https://github.com/ozanerdem/sattle/issues/6) and
+  [strategy interaction tests](https://github.com/ozanerdem/sattle/issues/7).

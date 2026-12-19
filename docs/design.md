@@ -1,14 +1,38 @@
 # Sattle solver design
 
-**Initial proposal.** The current executable prints a greeting. The first
-solver milestone is a single-threaded Rattle program that accepts one
-DIMACS CNF formula and can solve it under two different strategies using
-the same conflict-driven clause learning (CDCL) engine.
+Sattle aims to let researchers design and compare SAT solving strategies
+without changing the engine. Following [Tactix](https://arxiv.org/abs/2610.24369),
+the proposed interface separates how a technique works from when a
+strategy chooses to use it.
 
-A strategy author should be able to change when to restart, which variable
-to try and which polarity to prefer without touching propagation or proof
-generation. The first interface operates on whole stretches of search.
-This keeps strategy calls out of the loop that visits clauses.
+## How strategies combine techniques
+
+A strategy requests an operation, observes its effects and uses that
+information to choose the next operation. It can keep a history across
+requests. The engine decides whether a request is legal, performs the
+deductions and produces evidence for the answer. The default strategy
+uses the same public interface as every other strategy.
+
+For example, a researcher might ask whether to simplify clauses at fixed
+intervals or only when search progress slows. To compare these policies,
+both would call the same simplification routine. The researcher would
+change the scheduling rule in the strategy and compare runs on the same
+inputs under matched limits. Clause simplification is a future example.
+
+Before exposing a new technique, specify when it can run, what changes
+it makes, what the strategy can observe, where it can stop and what
+survives a restart. Explain how to check its deductions and recover a
+model or refutation for the original input. A new scheduling rule for
+existing techniques should require changes only to the strategy.
+
+## What the first milestone tests
+
+The first solver will accept one DIMACS CNF formula and run either of two
+strategies on a single-threaded conflict-driven clause learning (CDCL)
+engine. They vary branching and restart decisions. A strategy can request
+a bounded stretch of search, inspect the result and decide whether to
+continue, restart or stop. This keeps strategy calls out of the loop
+that visits clauses. The current executable still prints a greeting.
 
 ## Why a single decision can trigger several deductions
 
