@@ -7,14 +7,15 @@ the same public interface as a strategy written by a researcher.
 
 ## What the first release demonstrates
 
-The first comparison varies branching and restart decisions. On the
+Strategies call methods directly on a borrowed session. The host sets the
+operation limit and reads the result from the session. The first comparison varies branching and restart decisions. On the
 [worked example](design.md#why-a-single-decision-can-trigger-several-deductions),
 one policy encounters a conflict that the other avoids. Use the request
 traces to explain the difference and check each answer independently.
 
 The [first release](https://github.com/ozanerdem/sattle/issues/1) must
 solve one DIMACS formula with either strategy using the same single-threaded
-Rattle engine. Before the driver reports SAT, a separate process must check
+Rattle engine. Before the host reports SAT, a separate process must check
 a total assignment against the original formula. For UNSAT it must check
 a refutation by reverse unit propagation (RUP). A stopped run makes no
 claim.
@@ -70,9 +71,9 @@ the current list of available tasks.
 
 | Task | Blocked by | Acceptance evidence |
 | --- | --- | --- |
-| D1 [#16](https://github.com/ozanerdem/sattle/issues/16) Expose inspection and resumable search | A3, C3 | Return read-only values, available actions, status, level, assigned count, cumulative work and per-request deltas. Reject zero limits, invalid settings and assigned or out-of-range first literals before mutation. Finish all conflict and propagation work before yielding. Check total models and let terminal answers win at the limit. Compare sliced and continuous runs with identical decisions. |
-| D2 [#17](https://github.com/ozanerdem/sattle/issues/17) Implement restart and stop transitions | D1 | Restart above root, retaining root consequences, learned clauses and proof history. Check closure and deltas. Stop an unfinished run with UNKNOWN. Reject restart at root and mutations after termination, including a second stop. Compare full state, counters and proof before and after rejection. Keep inspection available. |
-| D3 [#18](https://github.com/ozanerdem/sattle/issues/18) Run both deterministic strategies through one driver | D2 | Default to the lowest free variable, negative first, without restarts. Test positive first with restart only after a conflicting slice ending above root, doubling the next slice after restart. Record the initial slice, tie breaks and request trace. Test finite request exhaustion yielding UNKNOWN and a conclusion on the last request. |
+| D1 [#16](https://github.com/ozanerdem/sattle/issues/16) Expose inspection and resumable search | A3, C3 | Expose `status`, `inspect` and `search`. Return read-only values, available actions, status, level, assigned count, cumulative work and per-request deltas. Reject zero limits, invalid settings and assigned or out-of-range first literals before mutation. Finish all conflict and propagation work before yielding. Check total models and let terminal answers win at the limit. Compare sliced and continuous runs with identical decisions. |
+| D2 [#17](https://github.com/ozanerdem/sattle/issues/17) Implement restart and stop transitions | D1 | Call `restart` above root, retaining root consequences, learned clauses and proof history. Check closure and deltas. Call `stop` on an unfinished session and expect UNKNOWN. Reject restart at root and mutations after termination, including a second stop. Compare full state, counters and proof before and after rejection. Keep inspection available. |
+| D3 [#18](https://github.com/ozanerdem/sattle/issues/18) Implement both strategies as imperative session clients | D2 | Default to the lowest free variable, negative first, without restarts. Test positive first with restart only after a conflicting slice ending above root, doubling the next slice after restart. Record the initial slice, tie breaks and request trace. Test the session limit at zero, between search and restart and on a final successful call. Stop on normal early return and propagate errors separately. |
 
 **Regression shared by C2, D1 and D3.** Use `(-1 2) (-1 -2) (1 3)`.
 After one positive decision on variable 1 expect one conflict, one learned
@@ -96,14 +97,29 @@ fixture to exercise the restart policy.
 | F1 [#21](https://github.com/ozanerdem/sattle/issues/21) Exhaust the two-variable formula family | D3, E3 | Generate the four units and four binary clauses without repeated variables or tautologies. Cover all 256 subsets including the empty set. Evaluate all four assignments independently and require both strategies to finish and agree for all 512 runs. Check every model and refutation with the standalone checker. Report UNKNOWN separately as incomplete coverage. |
 | F2 [#22](https://github.com/ozanerdem/sattle/issues/22) Replay and reduce mixed request sequences | F1 | Generate bounded seeded sequences including invalid calls, restart, stop and inspection after termination. Check invariants at every boundary and completed answers against the oracle. Treat intentional interruption separately. Demonstrate replay and reduction on an injected mismatch, saving original and reduced CNF and trace, strategy, slice and seed. |
 
-## How to extend the strategy interface
+## Preprocessing and inprocessing
 
-After the first release, use research questions to identify missing
-operations or observations. For example, comparing two ways to schedule
-clause simplification would require the engine to expose that technique.
-Once it does, both schedules should be expressible through the public
-interface. Follow the [design criteria](design.md#how-strategies-combine-techniques)
-for each proposed operation. This example adds no release dependency.
+These milestones follow the first release. Both use [clause vivification](design.md#preprocessing-and-inprocessing)
+to try shorter clauses. The engine justifies each addition. The strategy
+chooses when to try it and how much work to spend.
+
+### G [#28](https://github.com/ozanerdem/sattle/issues/28) — Simplify before search
+
+G depends on the first release (#1). Its tasks inherit that prerequisite.
+
+| Task | Blocked by | Acceptance evidence |
+| --- | --- | --- |
+| G1 [#29](https://github.com/ozanerdem/sattle/issues/29) Justify shorter clauses by RUP | Inherited | Check equivalence by truth tables and replay additions independently. Test failed attempts, duplicates, units, root conflicts and budget exhaustion. |
+| G2 [#30](https://github.com/ozanerdem/sattle/issues/30) Expose `preprocess` | G1 | Compare the same search with and without a pass. Check early conclusions, rejection of repeated or late calls and both kinds of evidence. |
+
+### H [#31](https://github.com/ozanerdem/sattle/issues/31) — Simplify between searches
+
+H depends on G. Its tasks inherit that prerequisite.
+
+| Task | Blocked by | Acceptance evidence |
+| --- | --- | --- |
+| H1 [#32](https://github.com/ozanerdem/sattle/issues/32) Expose `inprocess` | Inherited | Reject unsafe calls without mutation. Check root reasons, watches, cursor, learned clauses and proof continuity after restart and repeated passes. |
+| H2 [#33](https://github.com/ozanerdem/sattle/issues/33) Compare schedules | H1 | Replay fixed and conflict-triggered schedules with matched inputs, limits and seeds. Record calls and effects, including a pass that adds nothing. Check models and proofs independently. |
 
 ## What remains to prove about search and strategies?
 

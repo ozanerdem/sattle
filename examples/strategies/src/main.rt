@@ -1,18 +1,7 @@
 #![dialect(Rust)]
 
-// Proposed strategy vocabulary. The driver calls next only while searching.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Polarity { Negative, Positive }
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-// readme:start request
-pub enum Request {
-    // Use the lowest free variable after the optional signed DIMACS literal.
-    Search { decisions: u64, polarity: Polarity, first: Option<i32> },
-    Restart,
-    Stop,
-}
-// readme:end request
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Status { Searching, Sat, Unsat, Unknown }
@@ -31,81 +20,70 @@ pub struct View {
     pub total: Work,
 }
 
-pub struct Report {
-    pub request: Request,
-    pub delta: Work,
-}
-
-// readme:start strategy
-pub trait Strategy {
-    fn next(&mut self, view: &View, last: Option<&Report>) -> Request;
-}
-
-pub struct NegativeFirst;
-
-impl Strategy for NegativeFirst {
-    fn next(&mut self, _view: &View, _last: Option<&Report>) -> Request {
-        Request::Search { decisions: 1, polarity: Polarity::Negative, first: None }
-    }
-}
-// readme:end strategy
-
-// readme:start restart
-pub struct PositiveRestart {
-    slice: u64,
-}
-
-impl PositiveRestart {
-    pub fn new(slice: u64) -> Option<Self> {
-        if slice == 0 { None } else { Some(Self { slice }) }
-    }
-}
-
-impl Strategy for PositiveRestart {
-    fn next(&mut self, view: &View, last: Option<&Report>) -> Request {
-        if let Some(report) = last {
-            match report.request {
-                Request::Search { .. } => {
-                    if report.delta.conflicts > 0 && view.level > 0 {
-                        return Request::Restart;
-                    }
-                }
-                Request::Restart => self.slice = self.slice.saturating_mul(2),
-                Request::Stop => return Request::Stop,
-            }
-        }
-        Request::Search { decisions: self.slice, polarity: Polarity::Positive, first: None }
-    }
-}
-// readme:end restart
-
-// An adapter for an already loaded session. Models and proofs stay there.
+// readme:start session
 pub trait Session {
     type Error;
     fn status(&self) -> Status;
     fn inspect(&self) -> View;
-    // Validate before mutation. Finish propagation and analysis before returning.
-    fn apply(&mut self, request: Request) -> Result<Work, Self::Error>;
+    fn search(&mut self, decisions: u64, polarity: Polarity, first: Option<i32>)
+        -> Result<Work, Self::Error>;
+    fn restart(&mut self) -> Result<Work, Self::Error>;
+    fn stop(&mut self) -> Result<(), Self::Error>;
+}
+// readme:end session
+
+// readme:start strategy
+pub fn negative_first<S: Session>(s: &mut S, slice: u64) -> Result<(), S::Error> {
+    while s.status() == Status::Searching {
+        s.search(slice, Polarity::Negative, None)?;
+    }
+    Ok(())
+}
+// readme:end strategy
+
+// readme:start restart
+pub fn positive_restart<S: Session>(s: &mut S, mut slice: u64) -> Result<(), S::Error> {
+    while s.status() == Status::Searching {
+        let work = s.search(slice, Polarity::Positive, None)?;
+        if s.status() == Status::Searching && work.conflicts > 0 && s.inspect().level > 0 {
+            s.restart()?;
+            slice = slice.saturating_mul(2);
+        }
+    }
+    Ok(())
+}
+// readme:end restart
+
+// readme:start passes
+pub struct Pass {
+    pub attempts: u64,
+    pub additions: u64,
 }
 
-// readme:start driver
-pub fn drive<S: Session, P: Strategy>(
-    session: &mut S, policy: &mut P, mut remaining: u64,
-) -> Result<Status, S::Error> {
-    let mut last = None;
-    while session.status() == Status::Searching {
-        if remaining == 0 {
-            session.apply(Request::Stop)?;
-            break;
-        }
-        let request = policy.next(&session.inspect(), last.as_ref());
-        let delta = session.apply(request)?;
-        last = Some(Report { request, delta });
-        remaining -= 1;
-    }
-    Ok(session.status())
+pub trait SimplifyingSession: Session {
+    fn preprocess(&mut self, attempts: u64) -> Result<Pass, Self::Error>;
+    fn inprocess(&mut self, attempts: u64) -> Result<Pass, Self::Error>;
 }
-// readme:end driver
+// readme:end passes
+
+// readme:start adaptive
+pub fn adaptive<S: SimplifyingSession>(s: &mut S) -> Result<(), S::Error> {
+    if s.status() != Status::Searching { return Ok(()); }
+    let initial = s.preprocess(100)?;
+    let mut simplify = initial.additions > 0;
+    while s.status() == Status::Searching {
+        let work = s.search(1_000, Polarity::Negative, None)?;
+        if s.status() != Status::Searching || !simplify || work.conflicts == 0 {
+            continue;
+        }
+        if s.inspect().level > 0 { s.restart()?; }
+        if s.status() == Status::Searching {
+            simplify = s.inprocess(50)?.additions > 0;
+        }
+    }
+    Ok(())
+}
+// readme:end adaptive
 
 // Separate local search on the README formula only. Each pair lists the
 // variable indices in the first false clause. None means all clauses hold.
@@ -136,73 +114,163 @@ fn walk(mut v: [bool; 3], seed: u32, mut flips: u64) -> Option<[bool; 3]> {
 }
 // readme:end walk
 
-// A scripted session checks policy decisions. It performs no SAT deductions.
+// Scripted responses test control flow only. No clause database is involved.
 const ZERO: Work = Work { decisions: 0, propagations: 0, conflicts: 0, learned: 0 };
 
-struct Script {
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Call { Stop, Search(u64, Polarity, Option<i32>), Restart, Pre(u64), In(u64) }
+
+struct Script<'a> {
+    // Expected call, resulting status, level, conflicts or additions.
+    steps: &'a [(Call, Status, usize, u64)],
     status: Status,
     level: usize,
     total: Work,
-    expected: Request,
+    remaining: u64,
+    searched: bool,
+    prepared: bool,
 }
 
-impl Session for Script {
-    type Error = Request;
+fn script(steps: &[(Call, Status, usize, u64)], remaining: u64) -> Script<'_> {
+    Script { steps, status: if remaining == 0 { Status::Unknown } else { Status::Searching },
+        level: 0, total: ZERO, remaining, searched: false, prepared: false }
+}
 
+impl Script<'_> {
+    fn step(&mut self, call: Call) -> Result<u64, Call> {
+        if self.status != Status::Searching || self.steps.is_empty() || self.steps[0].0 != call {
+            return Err(call);
+        }
+        let (_, status, level, count) = self.steps[0];
+        self.steps = &self.steps[1..];
+        self.level = level;
+        self.remaining -= 1;
+        self.status = if self.remaining == 0 && status == Status::Searching {
+            Status::Unknown
+        } else { status };
+        Ok(count)
+    }
+}
+
+impl Session for Script<'_> {
+    type Error = Call;
     fn status(&self) -> Status { self.status }
-
     fn inspect(&self) -> View {
         View { level: self.level, assigned: self.level, total: self.total }
     }
-
-    fn apply(&mut self, request: Request) -> Result<Work, Request> {
-        if request != self.expected { return Err(request); }
-        match request {
-            Request::Stop => self.status = Status::Unknown,
-            Request::Restart => {
-                self.level = 0;
-                self.expected = positive(4);
-            }
-            Request::Search { decisions: 2, .. } => {
-                self.level = 1;
-                self.expected = Request::Restart;
-                self.total = Work { decisions: 2, propagations: 3, conflicts: 1, learned: 1 };
-                return Ok(self.total);
-            }
-            Request::Search { .. } => self.status = Status::Sat,
-        }
+    fn search(&mut self, n: u64, p: Polarity, first: Option<i32>) -> Result<Work, Call> {
+        let call = Call::Search(n, p, first);
+        if n == 0 { return Err(call); }
+        let conflicts = self.step(call)?;
+        self.searched = true;
+        self.total.conflicts += conflicts;
+        Ok(Work { conflicts, ..ZERO })
+    }
+    fn restart(&mut self) -> Result<Work, Call> {
+        if self.level == 0 { return Err(Call::Restart); }
+        self.step(Call::Restart)?;
         Ok(ZERO)
+    }
+    fn stop(&mut self) -> Result<(), Call> {
+        if self.status != Status::Searching { return Err(Call::Stop); }
+        self.status = Status::Unknown;
+        Ok(())
     }
 }
 
-fn positive(decisions: u64) -> Request {
-    Request::Search { decisions, polarity: Polarity::Positive, first: None }
-}
-
-fn script(expected: Request) -> Script {
-    Script { status: Status::Searching, level: 0, total: ZERO, expected }
+impl SimplifyingSession for Script<'_> {
+    fn preprocess(&mut self, n: u64) -> Result<Pass, Call> {
+        if n == 0 || self.prepared || self.searched { return Err(Call::Pre(n)); }
+        let additions = self.step(Call::Pre(n))?;
+        self.prepared = true;
+        Ok(Pass { attempts: n, additions })
+    }
+    fn inprocess(&mut self, n: u64) -> Result<Pass, Call> {
+        if n == 0 || !self.searched || self.level != 0 { return Err(Call::In(n)); }
+        Ok(Pass { attempts: n, additions: self.step(Call::In(n))? })
+    }
 }
 
 fn main() {
-    assert!(PositiveRestart::new(0).is_none());
-    // readme:start schedule
-    let mut policy = PositiveRestart::new(2).unwrap();
-    let mut session = script(positive(2));
-    assert_eq!(drive(&mut session, &mut policy, 3), Ok(Status::Sat));
-    // readme:end schedule
-    assert_eq!(drive(&mut session, &mut policy, 0), Ok(Status::Sat));
+    use Call::*;
+    use Polarity::*;
+    use Status::*;
+    let positive = [
+        (Search(2, Positive, None), Searching, 1, 1),
+        (Restart, Searching, 0, 0),
+        (Search(4, Positive, None), Sat, 0, 0),
+    ];
+    let mut s = script(&positive, 3);
+    positive_restart(&mut s, 2).unwrap();
+    assert_eq!(s.status(), Sat);
+    assert!(s.steps.is_empty());
+    let mut limited = script(&positive, 1);
+    positive_restart(&mut limited, 2).unwrap();
+    assert_eq!(limited.status(), Unknown);
+    let root = [(Search(1, Positive, None), Searching, 0, 1),
+                (Search(1, Positive, None), Sat, 0, 0)];
+    positive_restart(&mut script(&root, 2), 1).unwrap();
 
-    let root = View { level: 0, assigned: 2, total: Work { conflicts: 1, ..ZERO } };
-    let last = Report { request: positive(1), delta: root.total };
-    let mut one = PositiveRestart::new(1).unwrap();
-    assert_eq!(one.next(&root, Some(&last)), positive(1));
+    let search = Search(1_000, Negative, None);
+    let steps = [
+        (Pre(100), Searching, 0, 2),
+        (search, Searching, 1, 1),
+        (Restart, Searching, 0, 0),
+        (In(50), Searching, 0, 0),
+        (search, Searching, 1, 1),
+        (search, Sat, 1, 0),
+    ];
+    let mut run = script(&steps, 6);
+    assert!(run.inprocess(50).is_err());
+    assert!(run.restart().is_err());
+    assert!(negative_first(&mut run, 0).is_err());
+    adaptive(&mut run).unwrap();
+    assert_eq!(run.status(), Sat);
+    assert!(run.steps.is_empty());
+    assert!(run.stop().is_err());
+    let mut stopped = script(&[], 1);
+    stopped.stop().unwrap();
+    assert_eq!(stopped.status(), Unknown);
+    let mut empty = script(&[], 0);
+    adaptive(&mut empty).unwrap();
+    assert_eq!(empty.status(), Unknown);
+    let mut early = script(&[(Pre(100), Unsat, 0, 1)], 1);
+    adaptive(&mut early).unwrap();
+    assert_eq!(early.status(), Unsat);
+    let mut last_restart = script(&steps, 3);
+    adaptive(&mut last_restart).unwrap();
+    assert_eq!(last_restart.status(), Unknown);
+    assert_eq!(last_restart.steps.len(), 3);
 
-    let mut stopped = script(Request::Stop);
-    assert_eq!(drive(&mut stopped, &mut NegativeFirst, 0), Ok(Status::Unknown));
-    let negative = Request::Search { decisions: 1, polarity: Polarity::Negative, first: None };
-    let mut rejected = script(positive(1));
-    assert_eq!(drive(&mut rejected, &mut NegativeFirst, 1), Err(negative));
-    assert_eq!(rejected.status(), Status::Searching);
+    let finish = [
+        (Pre(100), Searching, 0, 1),
+        (search, Searching, 0, 1),
+        (In(50), Unsat, 0, 1),
+    ];
+    let mut done = script(&finish, 3);
+    adaptive(&mut done).unwrap();
+    assert_eq!(done.status(), Unsat);
+    assert!(done.steps.is_empty());
+
+    let mut guards = script(&steps, 6);
+    guards.preprocess(100).unwrap();
+    assert!(guards.preprocess(100).is_err());
+    guards.search(1_000, Negative, None).unwrap();
+    assert!(guards.inprocess(50).is_err());
+    assert!(guards.preprocess(100).is_err());
+    assert_eq!(guards.remaining, 4);
+    assert_eq!(guards.steps.len(), 4);
+    assert_eq!(guards.inspect().level, 1);
+    assert_eq!(guards.inspect().total.conflicts, 1);
+
+    let skip = [(Pre(100), Searching, 0, 0), (search, Searching, 1, 1),
+                (search, Sat, 0, 0)];
+    let mut skipped = script(&skip, 3);
+    adaptive(&mut skipped).unwrap();
+    assert_eq!(skipped.status(), Sat);
+    let mut negative = script(&[(Search(1, Negative, None), Sat, 0, 0)], 1);
+    negative_first(&mut negative, 1).unwrap();
+    assert_eq!(negative.status(), Sat);
 
     assert_eq!(walk([false; 3], 1, 0), None);
     assert_eq!(walk([false; 3], 1, 1), Some([false, false, true]));

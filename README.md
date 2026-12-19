@@ -28,7 +28,7 @@ three stages, beginning with the evidence a user can check.
    and [refutation](https://github.com/ozanerdem/sattle/issues/24) checkers correct
    for decoded inputs. A [separate process](https://github.com/ozanerdem/sattle/issues/25)
    must validate each candidate against the original formula before the
-   driver publishes SAT or UNSAT. Parsing and I/O remain trusted.
+   host publishes SAT or UNSAT. Parsing and I/O remain trusted.
 2. **Verified deductions.** Prove that normalization, propagation,
    learning and undo preserve the solver's logical invariants.
 3. **Strategy-independent soundness.** Prove that every completed answer
@@ -54,7 +54,7 @@ EOF
 ```
 
 Try each strategy with a budget of one new decision per search request.
-The driver can issue another request until the solver finishes.
+The strategy can call `search` again until the solver finishes.
 
 ```sh
 # Proposed CLI
@@ -98,131 +98,127 @@ session checks the sequence of requests without solving a formula. After
 bazel run //examples/strategies:strategies
 ```
 
-### Choose the next request in `Strategy::next`
+### Write the search loop in your strategy
 
-Keep the schedule in your strategy. Each time the engine is ready for a
-request, you get a read-only view and the previous request’s report.
-On the first call, `last` is `None`. Here is the complete negative-first
-strategy.
+The host loads the formula and lends the strategy a mutable session.
+Call a method to run an operation immediately. `Work` counts decisions,
+propagations, conflicts and learned clauses during that call. The
+read-only `View` includes cumulative work and the current decision level.
+
+<!-- readme:start session -->
+```rust
+pub trait Session {
+    type Error;
+    fn status(&self) -> Status;
+    fn inspect(&self) -> View;
+    fn search(&mut self, decisions: u64, polarity: Polarity, first: Option<i32>)
+        -> Result<Work, Self::Error>;
+    fn restart(&mut self) -> Result<Work, Self::Error>;
+    fn stop(&mut self) -> Result<(), Self::Error>;
+}
+```
+<!-- readme:end session -->
+
+The simplest policy repeatedly calls `search` with a positive decision
+budget. It prefers the lowest free variable and tries false first.
+Passing `Some(-3)` instead of `None` overrides just the first decision.
+The engine rejects invalid or assigned variables before changing state.
 
 <!-- readme:start strategy -->
 ```rust
-pub trait Strategy {
-    fn next(&mut self, view: &View, last: Option<&Report>) -> Request;
-}
-
-pub struct NegativeFirst;
-
-impl Strategy for NegativeFirst {
-    fn next(&mut self, _view: &View, _last: Option<&Report>) -> Request {
-        Request::Search { decisions: 1, polarity: Polarity::Negative, first: None }
+pub fn negative_first<S: Session>(s: &mut S, slice: u64) -> Result<(), S::Error> {
+    while s.status() == Status::Searching {
+        s.search(slice, Polarity::Negative, None)?;
     }
+    Ok(())
 }
 ```
 <!-- readme:end strategy -->
 
-A search chooses the lowest free variable by default. To override just
-the first decision, pass a signed DIMACS literal such as `first: Some(-3)`.
-The engine must reject an assigned or out-of-range variable before
-changing state.
+The function returns success or an error. The host reads the outcome
+from the session and checks any proposed answer. The session counts each accepted search, restart or simplification
+pass against the host’s limit. If the last call finishes the problem,
+that conclusion takes precedence over the limit. Otherwise exhaustion
+ends the run with UNKNOWN.
 
-<!-- readme:start request -->
-```rust
-pub enum Request {
-    // Use the lowest free variable after the optional signed DIMACS literal.
-    Search { decisions: u64, polarity: Polarity, first: Option<i32> },
-    Restart,
-    Stop,
-}
-```
-<!-- readme:end request -->
+### Decide whether to restart after a conflict
 
-### Schedule CDCL search and restarts
-
-The [Tactix paper](https://arxiv.org/abs/2610.24369v1) describes scheduling
-operations through a public interface (§2.3). Its multiplier example
-(§4.4) simplifies the formula before handing it to CDCL. Sattle’s smaller
-interface leaves propagation, learning and backjumping inside `Search`.
-
-This policy asks for a restart only when the **last slice** encountered
-a conflict and ended above level zero. It doubles the next budget after
-the restart succeeds. Saturating arithmetic keeps a large budget from
-wrapping to zero.
+The second policy uses conflicts from the latest search. A restart
+makes sense here only if some decisions remain above level zero.
+After restarting, the policy doubles its budget without wrapping to zero.
 
 <!-- readme:start restart -->
 ```rust
-pub struct PositiveRestart {
-    slice: u64,
-}
-
-impl PositiveRestart {
-    pub fn new(slice: u64) -> Option<Self> {
-        if slice == 0 { None } else { Some(Self { slice }) }
-    }
-}
-
-impl Strategy for PositiveRestart {
-    fn next(&mut self, view: &View, last: Option<&Report>) -> Request {
-        if let Some(report) = last {
-            match report.request {
-                Request::Search { .. } => {
-                    if report.delta.conflicts > 0 && view.level > 0 {
-                        return Request::Restart;
-                    }
-                }
-                Request::Restart => self.slice = self.slice.saturating_mul(2),
-                Request::Stop => return Request::Stop,
-            }
+pub fn positive_restart<S: Session>(s: &mut S, mut slice: u64) -> Result<(), S::Error> {
+    while s.status() == Status::Searching {
+        let work = s.search(slice, Polarity::Positive, None)?;
+        if s.status() == Status::Searching && work.conflicts > 0 && s.inspect().level > 0 {
+            s.restart()?;
+            slice = slice.saturating_mul(2);
         }
-        Request::Search { decisions: self.slice, polarity: Polarity::Positive, first: None }
     }
+    Ok(())
 }
 ```
 <!-- readme:end restart -->
 
-In the CLI example, the conflict brings the solver back to level zero,
-so the next request is another one-decision search. The scripted session
-tests a different case where two decisions leave the solver above root.
+In the CLI example the conflict returns the session to level zero, so
+the policy searches again. The scripted example also tests a search
+with budget 2 that ends above root, a restart and a search with budget 4.
 
-<!-- readme:start schedule -->
+### Combine preprocessing and inprocessing
+
+The next [two milestones](docs/tasks.md#preprocessing-and-inprocessing)
+will let strategies simplify clauses before search (preprocessing) and
+between searches (inprocessing). The proposed first technique tries to
+remove a literal from a clause. The engine must justify each shorter
+clause before using it. Each pass reports how many candidates it tried
+and how many shorter clauses it added.
+
+<!-- readme:start passes -->
 ```rust
-let mut policy = PositiveRestart::new(2).unwrap();
-let mut session = script(positive(2));
-assert_eq!(drive(&mut session, &mut policy, 3), Ok(Status::Sat));
-```
-<!-- readme:end schedule -->
+pub struct Pass {
+    pub attempts: u64,
+    pub additions: u64,
+}
 
-The three requests are search with budget 2, restart, then search with
-budget 4. The scripted answer tests the driver’s handling of the last
-request. It provides no evidence of satisfiability.
-
-### Run either policy through the same driver
-
-The session owns the model or proof. The driver returns the status,
-propagates request errors and stops an unfinished run when its request
-limit expires. A conclusion reached during loading or on the final
-request takes precedence.
-
-<!-- readme:start driver -->
-```rust
-pub fn drive<S: Session, P: Strategy>(
-    session: &mut S, policy: &mut P, mut remaining: u64,
-) -> Result<Status, S::Error> {
-    let mut last = None;
-    while session.status() == Status::Searching {
-        if remaining == 0 {
-            session.apply(Request::Stop)?;
-            break;
-        }
-        let request = policy.next(&session.inspect(), last.as_ref());
-        let delta = session.apply(request)?;
-        last = Some(Report { request, delta });
-        remaining -= 1;
-    }
-    Ok(session.status())
+pub trait SimplifyingSession: Session {
+    fn preprocess(&mut self, attempts: u64) -> Result<Pass, Self::Error>;
+    fn inprocess(&mut self, attempts: u64) -> Result<Pass, Self::Error>;
 }
 ```
-<!-- readme:end driver -->
+<!-- readme:end passes -->
+
+This example gives preprocessing 100 attempts. If it adds a clause,
+the strategy tries up to 50 more candidates after a search with conflicts.
+It returns to level zero first. A pass that adds nothing disables further
+simplification. Each search allows up to 1,000 decisions. These limits
+illustrate scheduling choices and have not been tuned.
+
+<!-- readme:start adaptive -->
+```rust
+pub fn adaptive<S: SimplifyingSession>(s: &mut S) -> Result<(), S::Error> {
+    if s.status() != Status::Searching { return Ok(()); }
+    let initial = s.preprocess(100)?;
+    let mut simplify = initial.additions > 0;
+    while s.status() == Status::Searching {
+        let work = s.search(1_000, Polarity::Negative, None)?;
+        if s.status() != Status::Searching || !simplify || work.conflicts == 0 {
+            continue;
+        }
+        if s.inspect().level > 0 { s.restart()?; }
+        if s.status() == Status::Searching {
+            simplify = s.inprocess(50)?.additions > 0;
+        }
+    }
+    Ok(())
+}
+```
+<!-- readme:end adaptive -->
+
+The script checks that the strategy skips the next pass after an
+unproductive one. It supplies the observations and terminal status itself.
+The solver does not implement these techniques yet.
 
 ### How a random walk searches for a model
 
@@ -230,7 +226,7 @@ Changing polarity or restart frequency still gives you CDCL. A random
 walk starts with a complete assignment and flips a variable in an
 unsatisfied clause. Tactix exposes local search as a separate operation.
 Sattle’s first release has no such request, so this example runs
-independently of `Strategy`.
+independently of the session.
 
 For the three clauses above, `unsatisfied` returns the two variable
 indices of the first false clause. The walk uses a seeded xorshift
@@ -303,12 +299,13 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 
 ## Current status
 
+- **Planned after the first release** — [Preprocessing](https://github.com/ozanerdem/sattle/issues/28) and [inprocessing](https://github.com/ozanerdem/sattle/issues/31).
 - **Implemented** — A pinned Rattle toolchain, a Bazel target and a
   [starter executable](src/main.rt) that prints `Hello, world!`.
 - **Example only** — [Rattle strategies and a scripted session](examples/strategies/src/main.rt). The example has not yet been built with Rattle.
 - **Missing** — [Rattle tests, DIMACS input and model checking](https://github.com/ozanerdem/sattle/issues/2).
 - **Missing** — [Propagation and backtracking](https://github.com/ozanerdem/sattle/issues/3),
   [clause learning and checked UNSAT proofs](https://github.com/ozanerdem/sattle/issues/4).
-- **Missing** — [Strategy requests and bounded search](https://github.com/ozanerdem/sattle/issues/5),
+- **Missing** — [Session methods and bounded search](https://github.com/ozanerdem/sattle/issues/5),
   the [solver CLI](https://github.com/ozanerdem/sattle/issues/6) and
   [strategy interaction tests](https://github.com/ozanerdem/sattle/issues/7).

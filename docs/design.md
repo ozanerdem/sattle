@@ -17,7 +17,7 @@ For example, a researcher might ask whether to simplify clauses at fixed
 intervals or only when search progress slows. To compare these policies,
 both would call the same simplification routine. The researcher would
 change the scheduling rule in the strategy and compare runs on the same
-inputs under matched limits. Clause simplification is a future example.
+inputs under matched limits. Milestones G and H below propose this experiment.
 
 Before exposing a new technique, specify when it can run, what changes
 it makes, what the strategy can observe, where it can stop and what
@@ -59,7 +59,7 @@ reporting SAT.
 In the example, a checker can verify a model with x false and z true
 without replaying the conflict. It still needs a value for y because
 Sattle requires a total assignment. A separate process will check the
-answer against the original input before the driver publishes it.
+answer against the original input before the host publishes it.
 All three levels are proposals. The starter skips proofs.
 
 ### Level 1 — Check each answer against the original formula
@@ -103,7 +103,7 @@ Each successful propagation assigns a previously free variable. Each
 replay step consumes one entry in the finite proof. Record axioms and demonstrate a false contract fails
 verification. Keep an external checker for independent acceptance tests.
 
-The driver preserves the original bytes independently of search, including
+The host preserves the original bytes independently of search, including
 for stdin. The standalone checker reads those bytes and the complete
 candidate. Publish a conclusion only after matching the claim to successful
 validation. Reject missing, malformed or trailing evidence. Checker or I/O
@@ -147,14 +147,20 @@ engine implements each transition. A policy can still restart forever or never r
 
 ## Writing strategies in Rattle
 
-The engine, public interface, built-in policies and user strategies all
-use Rattle. The [strategy example](../examples/strategies/src/main.rt)
-sketches a generic driver over a session and a policy. Its scripted
-session tests scheduling only. The example omits variable lookup and
-certificate access, and its separate local walk is outside the first
-release. Confirm the proposed signatures with the pinned compiler.
+A strategy is a Rattle function that borrows a mutable session. It owns
+the loop and calls methods directly. A branching policy supplies arguments
+to `search`. A restart policy decides when to call `restart`. A strategy
+can combine both policies with other operations. Trace method arguments,
+observations, returned work and errors so another run can replay the calls.
 
-## Ownership and requests
+The host loads the input, sets an operation limit and invokes the strategy.
+A normal return while still searching stops the session with UNKNOWN.
+Propagate strategy errors separately. Only the host reads the candidate
+from the session and submits it for independent checking. The strategy
+cannot return a verdict. The [scripted example](../examples/strategies/src/main.rt)
+tests control flow. Confirm the proposed signatures with the pinned compiler.
+
+## Session methods and ownership
 
 The input layer retains the original clauses and declared variable range
 for model checking. A solver session owns a working clause database, watch
@@ -164,20 +170,20 @@ schedule and any history it needs. It receives values, never mutable
 references into the engine.
 
 Loading handles empty clauses, enqueues units and propagates to closure.
-Every subsequent strategy call starts with no pending implications or
+Every subsequent operation starts with no pending implications or
 unresolved conflict. The proposed requests are semantic contracts. Rattle
 signatures can follow the first toolchain tests.
 
-| Request | Required state | Effect |
+| Method | Required state | Effect |
 | --- | --- | --- |
-| Inspect | Any initialized session | Return status, level, assigned count, cumulative work and available actions. Allow read-only lookup of a variable's value. |
-| Search | Unfinished session, positive decision limit, valid branching settings | Continue from the current trail for at most that many new decisions. An optional first literal must be in range and unassigned. |
-| Restart | Unfinished session above level zero | Drop all positive levels, retain root implications, learned clauses and proof history, then propagate to closure. |
-| Stop | Unfinished session | Return UNKNOWN and end the session. |
+| `status()`, `inspect()` | Any initialized session | Return status, level, assigned count, cumulative work and available actions. Allow read-only lookup of a variable's value. |
+| `search(decisions, polarity, first)` | Unfinished session, positive decision limit, valid branching settings | Continue from the current trail for at most that many new decisions. An optional first literal must be in range and unassigned. |
+| `restart()` | Unfinished session above level zero | Drop all positive levels, retain root implications, learned clauses and proof history, then propagate to closure. |
+| `stop()` | Unfinished session | Return UNKNOWN and end the session. |
 
 Validate requests before mutation. Reject an invalid request with a reason
 and leave the session, counters and proof unchanged. Each accepted search
-or restart reports the new status and changes in decisions, propagations,
+or restart updates the status and returns changes in decisions, propagations,
 conflicts and learned clauses. Count one propagation per trail literal
 processed, separately from watch visits.
 
@@ -185,8 +191,11 @@ A decision limit controls branching only. Finish conflict analysis,
 backtracking, assertion and any further propagation before returning.
 A model or root contradiction takes precedence over budget exhaustion.
 Otherwise the session stays resumable. A strategy can waste time by
-restarting repeatedly. Give the driver a finite request limit for tests
-and return UNKNOWN if it runs out before a conclusion.
+restarting repeatedly. The session counts each accepted search, restart
+or simplification pass against the host limit. Reads and rejected calls
+consume nothing. At zero, after loading or completing the last operation,
+end an unfinished session with UNKNOWN. This bounds engine operations
+but cannot interrupt a strategy looping between calls.
 
 The first default strategy repeatedly requests bounded search with the
 lowest unassigned variable first, negative polarity and no restarts. A
@@ -194,6 +203,34 @@ second strategy tries positive polarity and restarts after a slice with
 conflicts when above root, doubling the next slice after each restart.
 Use deterministic tie breaks and record the initial slice size. Neither
 strategy has a private solve path.
+
+## Preprocessing and inprocessing
+
+Both milestones start with clause vivification. For example, removing
+y from (¬x ∨ y) in the worked formula gives ¬x. The earlier RUP argument
+justifies that addition. A strategy that requests this pass could avoid
+the first conflict during search by deriving ¬x before making a decision.
+
+- **G** adds `preprocess(attempts)`. Allow one optional call at root after
+  loading and before the first search.
+- **H** adds `inprocess(attempts)`. Allow repeated calls after search at
+  level zero with propagation complete. Above root, the strategy must
+  explicitly restart and check the resulting status before calling it.
+
+Require an unfinished session and a positive budget. Reject invalid calls
+before mutation. Count each candidate tested against the budget. Skip
+duplicate additions. For each successful RUP check, log the clause before
+using it, install watches or handle a unit or empty clause, then propagate
+to closure or a conclusion. Stop between attempts or at termination.
+Return attempts and additions, and update cumulative work. A pass may
+add nothing. Preserve the phase and all accepted additions across restarts.
+
+Keep earlier clauses, stable identifiers, root reasons, learned clauses
+and proof order. The shorter clause makes the longer one redundant.
+Keeping both preserves the original models and avoids invalidating live
+reasons. Test watch consistency and the propagation cursor before resuming.
+Check final evidence against the original input. Variable elimination and
+clause deletion remain separate future work.
 
 ## Engine invariants
 
@@ -234,7 +271,7 @@ and failed validation are errors. Never reinterpret any of these as UNSAT.
 
 ## Implementation milestones
 
-The table summarizes milestone dependencies. The [task hierarchy](tasks.md)
+A through F cover the first release. G and H follow it. The [task hierarchy](tasks.md)
 breaks them into smaller deliverables and identifies checks that can start
 earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) for progress.
 
@@ -243,9 +280,11 @@ earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) fo
 | A. Read DIMACS and check models | — | Prove model checking over the shared CNF semantics. Parse a clause spanning lines, unused variables, duplicates, a tautology, an empty clause and zero clauses. Reject malformed counts and invalid models. |
 | B. Propagate and undo decisions | A | Compare watched propagation with a full clause scan on small formulas. Check conflicts, reasons and restoration after undo. |
 | C. Learn and certify | B2 for learning, A4 for the RUP proof | Prove the independent RUP checker sound. Reproduce the worked example and a backjump skipping an unrelated decision. Independently check refutations for contradictory units and all four sign combinations of a two-variable clause together. |
-| D. Drive bounded search | A3, C3 | Run both strategies through the same requests. Compare uninterrupted and sliced runs with identical decisions. Verify rejected requests preserve state and a forced stop yields UNKNOWN. |
+| D. Drive bounded search | A3, C3 | Run both strategies through the same session methods. Compare uninterrupted and sliced runs with identical decisions. Verify rejected requests preserve state and a forced stop yields UNKNOWN. |
 | E. Expose the solver CLI | D, standalone checker | Run SAT, UNSAT, stopped and malformed fixtures end to end. Check models and proofs outside the solver and document invocation and exit codes in the README. |
 | F. Exercise strategy interactions | D, standalone checker | Enumerate all subsets of the eight nonempty, non-tautological clauses over two variables without repeated variables. Compare completed runs to truth tables and replay seeded sequences including invalid requests. |
+| G. Simplify before search | First release | Compare runs with and without preprocessing. Replay each addition and check models against the original input. |
+| H. Simplify between searches | G | Compare fixed and adaptive schedules through the same session methods. Check restart safety and proof continuity. |
 
 For F, save the CNF and request trace for any mismatch. Check a stopped
 run for safe interruption separately from completed answers. For future
