@@ -46,16 +46,35 @@ of swap. The Ubuntu 24.04 `linux/amd64` container reported `x86_64` and
 executed a 256-bit integer `vpxor` instruction through Rosetta. The
 container fetched Sattle commit `e97fc91b871bc86711934436c39ebae6e068063a`
 and the pinned Rattle revision above. The bootstrap started with
-`JOBS=1 CARGO_BUILD_JOBS=1`. Compiler and Bazel results are pending.
+`JOBS=1 CARGO_BUILD_JOBS=1`. It took roughly nine hours on this Mac.
+Stages 4 and 5 matched byte for byte. The compiler SHA-256 was
+`f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0`.
+Linux cgroup counters recorded peaks of 8.96 GiB of memory and 1.45 GiB
+of swap in the container across bootstrap and verification.
 
-The [walkthrough](WALKTHROUGH.md) lists the container setup, expected
-results and both deliberate failure checks. The observed Rust runs
-cover the shared syntax and runtime behavior of the fixtures.
+| Command in Docker | Observed result |
+| --- | --- |
+| `bazel build --jobs=1 //toolchain/smoke:smoke` | Exit 0. Bazel checked the theorem of the library and of its test-bearing variant. |
+| `bazel test --jobs=1 //toolchain/smoke:smoke_test --test_output=all` | Exit 0. `returns_each_boolean` passed. |
+| `bazel run --jobs=1 //:sattle` | Exit 0. Printed `Hello, world!`. |
+| `bazel run --jobs=1 //examples/strategies:strategies` | Exit 0. Printed `Strategy examples passed`. |
+| README checker, Python tests and `git diff --check` | Exit 0. All three Python tests passed. |
+
+Changing the postcondition to `result ≡ true` made the theorem build exit 1.
+The verifier reported that the return goal fails for `value = false`.
+Changing the runtime assertion to expect true from `echo_bool(false)`
+made the test exit 3 and report that `returns_each_boolean` panicked.
+After each edit was restored, the respective check passed again.
 
 The library's Bazel rule declares no additional proof axioms and uses
-Rattle's core proof tactic. The Docker run will record the
-verifier output and any reported axioms. The contract covers the return
-value and totality of the fixture function. The starter and the runtime
-smoke harness use unproved builds.
+Rattle's core proof tactic. The contract covers the return value and
+totality of the fixture function. The starter and runtime smoke harness
+use unproved builds.
 
-README updated — Verification roadmap, the strategy example command, Build the starter and Current status describe the smoke targets and the Docker workflow on macOS. The README check and Rust compatibility runs passed. The amd64 container and AVX2 probe passed.
+Both executable checksums matched and both tools ran in a second amd64
+container with the shared Docker volume mounted read-only. See the
+[walkthrough](WALKTHROUGH.md) for the setup and deliberate failure checks
+and the [PR report](https://github.com/ozanerdem/sattle/pull/34#issuecomment-7868994291)
+for the tested source revision.
+
+README updated — Verification roadmap, the strategy example command, Build the starter and Current status describe the smoke targets and the verified Docker workflow on macOS. The Docker proof build, runtime test and executable runs passed.

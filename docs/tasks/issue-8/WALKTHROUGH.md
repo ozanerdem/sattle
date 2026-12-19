@@ -71,6 +71,36 @@ named container to reuse the compiler. After exiting the shell, reopen it
 with `docker start -ai sattle-rattle` on the Mac. In a fresh terminal,
 set `DOCKER_HOST` as shown above first.
 
+## Reuse the compiler across worktrees
+
+Keep a copy of the finished Linux executable for each Rattle revision.
+From the bootstrapped checkout inside Docker, copy it into a shared
+directory such as a mounted Docker volume.
+
+```sh
+revision=$(git -C third_party/rattle rev-parse HEAD)
+install -Dm755 third_party/rattle/rattle/build/rattle "/toolchains/$revision/rattle"
+```
+
+In a new checkout, mount the same directory, initialize the submodule
+and install the compiler for the revision it pins. Bazel reads the
+compiler from the submodule's `build/rattle` path.
+
+```sh
+git submodule update --init
+revision=$(git -C third_party/rattle rev-parse HEAD)
+install -Dm755 "/toolchains/$revision/rattle" third_party/rattle/rattle/build/rattle
+```
+
+If you use a separate Docker volume for each revision, mount it at
+`/toolchains/$revision` when creating the container. For example, a
+volume named `sattle-rattle-$revision` can be mounted with
+`--volume "sattle-rattle-$revision:/toolchains/$revision:ro"` on `docker run`.
+
+The saved Rattle executable includes the AnTT code it needs for Bazel
+checks. To invoke AnTT separately, also save the executable at
+`third_party/rattle/rattle/build/cargo/release/antt` after bootstrapping.
+
 ## Run the checks
 
 Run the commands from the Sattle checkout inside the container. Record

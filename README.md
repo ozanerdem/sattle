@@ -287,9 +287,9 @@ The starter target uses Rattle's unproved build mode.
 The container needs to execute x86-64 code with AVX2. On Apple Silicon,
 the setup in the [Docker walkthrough](docs/tasks/issue-8/WALKTHROUGH.md#start-docker-on-macos)
 uses Lima and Rosetta for that translation. It has run an AVX2 probe with
-a two-CPU, 10 GiB VM and 16 GiB of guest swap. The first compiler bootstrap
-on that configuration is still being verified. Reuse the container for
-later builds so it keeps the bootstrapped compiler.
+a two-CPU, 10 GiB VM and 16 GiB of guest swap. The compiler bootstrap and
+the proof and runtime checks passed on that configuration. Reuse the
+container or [share the compiler with another checkout](docs/tasks/issue-8/WALKTHROUGH.md#reuse-the-compiler-across-worktrees).
 
 ### Check the Rattle toolchain
 
@@ -318,9 +318,10 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 - **Planned after the first release** — [Preprocessing](https://github.com/ozanerdem/sattle/issues/28) and [inprocessing](https://github.com/ozanerdem/sattle/issues/31).
 - **Implemented** — A pinned Rattle toolchain and
   [starter executable](src/main.rt) that prints `Hello, world!`.
-- **Awaiting Docker verification** — [Bazel proof and runtime test targets](toolchain/smoke/BUILD.bazel)
+- **Verified in Docker on macOS** — [Bazel proof and runtime test targets](toolchain/smoke/BUILD.bazel)
   for the same Boolean function.
-- **Example only** — [Rattle strategies and a scripted session](examples/strategies/src/main.rt). The example has not yet been built with Rattle.
+- **Example only** — [Rattle strategies and a scripted session](examples/strategies/src/main.rt)
+  built and run with the pinned compiler in Docker.
 - **Missing** — [DIMACS input and model checking](https://github.com/ozanerdem/sattle/issues/2).
 - **Missing** — [Propagation and backtracking](https://github.com/ozanerdem/sattle/issues/3),
   [clause learning and checked UNSAT proofs](https://github.com/ozanerdem/sattle/issues/4).
