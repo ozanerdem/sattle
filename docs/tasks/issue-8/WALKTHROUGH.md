@@ -17,7 +17,8 @@ brew install docker lima
 limactl start --yes --name=sattle-docker --vm-type=vz --rosetta \
     --cpus=2 --memory=10 --disk=60 --mount-none template:docker
 export DOCKER_HOST="unix://$HOME/.lima/sattle-docker/sock/docker.sock"
-docker run --platform linux/amd64 --name sattle-rattle -it ubuntu:24.04 bash
+docker run --platform linux/amd64 --name sattle-rattle \
+    --volume sattle-rattle-toolchains:/toolchains -it ubuntu:24.04 bash
 ```
 
 In the container, `uname -m` should print `x86_64`. The pinned compiler
@@ -74,17 +75,18 @@ set `DOCKER_HOST` as shown above first.
 ## Reuse the compiler across worktrees
 
 Keep a copy of the finished Linux executable for each Rattle revision.
-From the bootstrapped checkout inside Docker, copy it into a shared
-directory such as a mounted Docker volume.
+From the bootstrapped checkout inside Docker, copy it to the shared
+volume mounted at `/toolchains` in the setup above.
 
 ```sh
 revision=$(git -C third_party/rattle rev-parse HEAD)
 install -Dm755 third_party/rattle/rattle/build/rattle "/toolchains/$revision/rattle"
 ```
 
-In a new checkout, mount the same directory, initialize the submodule
-and install the compiler for the revision it pins. Bazel reads the
-compiler from the submodule's `build/rattle` path.
+For a new checkout in a separate container, mount the volume with
+`--volume sattle-rattle-toolchains:/toolchains:ro`. Initialize the
+submodule and install the compiler for the revision it pins. Bazel reads
+the compiler from the submodule's `build/rattle` path.
 
 ```sh
 git submodule update --init
