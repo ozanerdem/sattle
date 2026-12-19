@@ -1,9 +1,18 @@
 # Sattle
 
-Sattle is a SAT solver under development in Rattle. The goal is to let
-you change which variable to try next, which value to try first and when
-to restart. One conflict-driven clause learning (CDCL) engine will make
-deductions and produce evidence for each answer.
+Sattle is a SAT solver under development in Rattle. Its goal is to let
+researchers design and compare solving strategies without modifying the
+solver itself.
+
+Following [Tactix](https://arxiv.org/abs/2610.24369), Sattle will separate
+the implementation of solving techniques from the strategies that combine
+them. A strategy will observe the effects of each technique and use those
+results to decide what to try next. The engine will enforce the rules
+for each technique and produce evidence for its answers. The default strategy will use the same interface as any other.
+
+The first milestone focuses on conflict-driven clause learning (CDCL).
+Two strategies will use the same engine to explore how branching choices
+and restart schedules affect search.
 
 ## Current status
 
