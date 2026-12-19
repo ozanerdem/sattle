@@ -21,8 +21,10 @@ The examples below preview the proposed interface. You can
 
 ## Verification roadmap
 
-The starter runs with proofs disabled. We plan to verify Sattle in
-three stages, beginning with the evidence a user can check.
+The starter runs with proofs disabled. A separate
+[smoke library](#check-the-rattle-toolchain) gives the toolchain a total
+Boolean function with a postcondition to verify. We plan to verify Sattle
+in three stages, beginning with the evidence a user can check.
 
 1. **Certified answers.** Prove the [model](https://github.com/ozanerdem/sattle/issues/10)
    and [refutation](https://github.com/ozanerdem/sattle/issues/24) checkers correct
@@ -92,11 +94,14 @@ if stopped before reaching a conclusion.
 The [standalone example](examples/strategies/src/main.rt)
 uses Rattle’s `#![dialect(Rust)]` and defines a proposed API. Its scripted
 session checks the sequence of requests without solving a formula. After
-[bootstrapping Rattle](#build-the-starter), the intended command is
+[bootstrapping Rattle](#build-the-starter), run
 
 ```sh
 bazel run //examples/strategies:strategies
 ```
+
+The expected output is `Strategy examples passed`. See the
+[verification record](docs/tasks/issue-8/EVIDENCE.md) for the checks run so far.
 
 ### Write the search loop in your strategy
 
@@ -291,6 +296,22 @@ bazel run //:sattle
 
 The starter target uses Rattle's unproved build mode.
 
+### Check the Rattle toolchain
+
+After bootstrapping the compiler, build the library to check its proof,
+then run the Bazel test to exercise both inputs to the same function.
+
+```sh
+bazel build //toolchain/smoke:smoke
+bazel test //toolchain/smoke:smoke_test --test_output=all
+```
+
+The library promises that the function terminates without panicking and
+returns the Boolean it receives. The starter calls the function before
+printing its greeting. The test harness runs with proofs disabled. See
+the [walkthrough](docs/tasks/issue-8/WALKTHROUGH.md) for how to make each
+check fail independently.
+
 ## Updating the examples
 
 Edit the marked regions in [the Rattle example](examples/strategies/src/main.rt),
@@ -300,10 +321,12 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 ## Current status
 
 - **Planned after the first release** — [Preprocessing](https://github.com/ozanerdem/sattle/issues/28) and [inprocessing](https://github.com/ozanerdem/sattle/issues/31).
-- **Implemented** — A pinned Rattle toolchain, a Bazel target and a
+- **Implemented** — A pinned Rattle toolchain and
   [starter executable](src/main.rt) that prints `Hello, world!`.
+- **Awaiting native verification** — [Bazel proof and runtime test targets](toolchain/smoke/BUILD.bazel)
+  for the same Boolean function.
 - **Example only** — [Rattle strategies and a scripted session](examples/strategies/src/main.rt). The example has not yet been built with Rattle.
-- **Missing** — [Rattle tests, DIMACS input and model checking](https://github.com/ozanerdem/sattle/issues/2).
+- **Missing** — [DIMACS input and model checking](https://github.com/ozanerdem/sattle/issues/2).
 - **Missing** — [Propagation and backtracking](https://github.com/ozanerdem/sattle/issues/3),
   [clause learning and checked UNSAT proofs](https://github.com/ozanerdem/sattle/issues/4).
 - **Missing** — [Session methods and bounded search](https://github.com/ozanerdem/sattle/issues/5),

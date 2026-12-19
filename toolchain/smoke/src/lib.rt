@@ -1,0 +1,12 @@
+#[total]
+pub fn echo_bool(value: bool) -> bool
+    ensures { result ≡ value }
+{
+    value
+}
+
+#[test]
+fn returns_each_boolean() {
+    assert!(echo_bool(true));
+    assert!(!echo_bool(false));
+}

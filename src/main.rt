@@ -1,5 +1,6 @@
 #![dialect(Rust)]
 
 fn main() {
+    assert!(smoke::echo_bool(true));
     println!("Hello, world!");
 }
