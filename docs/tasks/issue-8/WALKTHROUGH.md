@@ -68,7 +68,8 @@ git submodule update --init
 
 The bootstrap writes `third_party/rattle/rattle/build/rattle`. Keep the
 named container to reuse the compiler. After exiting the shell, reopen it
-with `docker start -ai sattle-rattle` on the Mac.
+with `docker start -ai sattle-rattle` on the Mac. In a fresh terminal,
+set `DOCKER_HOST` as shown above first.
 
 ## Run the checks
 
