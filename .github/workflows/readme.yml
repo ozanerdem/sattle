@@ -1,0 +1,43 @@
+name: README and strategy examples
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  readme:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/check_readme.py
+      - run: python3 -B -m unittest discover -s scripts
+      - name: Compile and run the Rust-compatible subset
+        run: |
+          source=examples/strategies/src/main.rt
+          test "$(head -n 1 "$source")" = '#![dialect(Rust)]'
+          tail -n +2 "$source" > "$RUNNER_TEMP/strategy.rs"
+          rustc --edition 2021 "$RUNNER_TEMP/strategy.rs" -o "$RUNNER_TEMP/strategy"
+          "$RUNNER_TEMP/strategy"
+
+  rattle:
+    if: vars.SATTLE_NATIVE_CI == 'true'
+    runs-on: [self-hosted, linux, x64, sattle-rattle]
+    timeout-minutes: 720
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+      - run: python3 scripts/check_readme.py
+      - run: rustup target add x86_64-unknown-linux-musl
+        working-directory: third_party/rattle/antt
+      - run: ./bootstrap.sh
+        working-directory: third_party/rattle/rattle
+      - run: bazel run //examples/strategies:strategies

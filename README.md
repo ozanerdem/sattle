@@ -88,6 +88,7 @@ request, you get a read-only view and the previous request’s report.
 On the first call, `last` is `None`. Here is the complete negative-first
 strategy.
 
+<!-- readme:start strategy -->
 ```rust
 pub trait Strategy {
     fn next(&mut self, view: &View, last: Option<&Report>) -> Request;
@@ -101,12 +102,14 @@ impl Strategy for NegativeFirst {
     }
 }
 ```
+<!-- readme:end strategy -->
 
 A search chooses the lowest free variable by default. To override just
 the first decision, pass a signed DIMACS literal such as `first: Some(-3)`.
 The engine must reject an assigned or out-of-range variable before
 changing state.
 
+<!-- readme:start request -->
 ```rust
 pub enum Request {
     // Use the lowest free variable after the optional signed DIMACS literal.
@@ -115,6 +118,7 @@ pub enum Request {
     Stop,
 }
 ```
+<!-- readme:end request -->
 
 ### Schedule CDCL search and restarts
 
@@ -128,6 +132,7 @@ a conflict and ended above level zero. It doubles the next budget after
 the restart succeeds. Saturating arithmetic keeps a large budget from
 wrapping to zero.
 
+<!-- readme:start restart -->
 ```rust
 pub struct PositiveRestart {
     slice: u64,
@@ -156,16 +161,19 @@ impl Strategy for PositiveRestart {
     }
 }
 ```
+<!-- readme:end restart -->
 
 In the CLI example, the conflict brings the solver back to level zero,
 so the next request is another one-decision search. The scripted session
 tests a different case where two decisions leave the solver above root.
 
+<!-- readme:start schedule -->
 ```rust
 let mut policy = PositiveRestart::new(2).unwrap();
 let mut session = script(positive(2));
 assert_eq!(drive(&mut session, &mut policy, 3), Ok(Status::Sat));
 ```
+<!-- readme:end schedule -->
 
 The three requests are search with budget 2, restart, then search with
 budget 4. The scripted answer tests the driver’s handling of the last
@@ -178,6 +186,7 @@ propagates request errors and stops an unfinished run when its request
 limit expires. A conclusion reached during loading or on the final
 request takes precedence.
 
+<!-- readme:start driver -->
 ```rust
 pub fn drive<S: Session, P: Strategy>(
     session: &mut S, policy: &mut P, mut remaining: u64,
@@ -196,6 +205,7 @@ pub fn drive<S: Session, P: Strategy>(
     Ok(session.status())
 }
 ```
+<!-- readme:end driver -->
 
 ### Try a different algorithm — local search
 
@@ -209,6 +219,7 @@ For the three clauses above, `unsatisfied` returns the two variable
 indices of the first false clause. The walk uses a seeded xorshift
 generator to choose which variable to flip.
 
+<!-- readme:start walk -->
 ```rust
 fn unsatisfied(v: &[bool; 3]) -> Option<(usize, usize)> {
     if v[0] && !v[1] { return Some((0, 1)); }
@@ -235,6 +246,7 @@ fn walk(mut v: [bool; 3], seed: u32, mut flips: u64) -> Option<[bool; 3]> {
     }
 }
 ```
+<!-- readme:end walk -->
 
 Starting with all variables false, only `(x ∨ z)` fails. Seed 1 picks
 `z` on the first flip, giving the model `-1 -2 3`. Exhausting the budget
@@ -265,3 +277,9 @@ bazel run //:sattle
 ```
 
 The starter target uses Rattle's unproved build mode.
+
+## Updating the examples
+
+Edit the marked regions in [the Rattle example](examples/strategies/src/main.rt),
+then run `python3 scripts/check_readme.py --write`. Follow the
+[documentation checks](docs/task-profile.md) for behavior and status changes.

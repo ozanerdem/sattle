@@ -45,3 +45,11 @@ For an approved issue, record the walkthrough and reproducible evidence in
 `docs/tasks/issue-N/WALKTHROUGH.md` and `docs/tasks/issue-N/EVIDENCE.md`.
 Include the revision, commands, expected and observed outcomes, and limits
 of the evidence.
+
+## Keep the README current
+
+Update README.md in the same PR when a change affects the design, public
+API, CLI, strategy interface, capabilities or implementation status.
+If no reader-facing update is needed, explain why in the task evidence.
+Follow the [Sattle task profile](docs/task-profile.md) and run
+`python3 scripts/check_readme.py` before review.

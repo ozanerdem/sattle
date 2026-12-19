@@ -1,0 +1,7 @@
+{
+  "repository": "ozanerdem/sattle",
+  "base_branch": "main",
+  "owner_login": "ozanerdem",
+  "profile": "docs/task-profile.md",
+  "evidence_validator": "scripts/check_readme.py"
+}
