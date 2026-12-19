@@ -1,0 +1,7 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "strategies",
+    deps = ["@rattle//library/std"],
+    proved = False,
+)

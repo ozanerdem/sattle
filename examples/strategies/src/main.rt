@@ -1,0 +1,199 @@
+#![dialect(Rust)]
+
+// Proposed strategy vocabulary. The driver calls next only while searching.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Polarity { Negative, Positive }
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Request {
+    // Use the lowest free variable after the optional signed DIMACS literal.
+    Search { decisions: u64, polarity: Polarity, first: Option<i32> },
+    Restart,
+    Stop,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Status { Searching, Sat, Unsat, Unknown }
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Work {
+    pub decisions: u64,
+    pub propagations: u64,
+    pub conflicts: u64,
+    pub learned: u64,
+}
+
+pub struct View {
+    pub level: usize,
+    pub assigned: usize,
+    pub total: Work,
+}
+
+pub struct Report {
+    pub request: Request,
+    pub delta: Work,
+}
+
+pub trait Strategy {
+    fn next(&mut self, view: &View, last: Option<&Report>) -> Request;
+}
+
+pub struct NegativeFirst;
+
+impl Strategy for NegativeFirst {
+    fn next(&mut self, _view: &View, _last: Option<&Report>) -> Request {
+        Request::Search { decisions: 1, polarity: Polarity::Negative, first: None }
+    }
+}
+
+pub struct PositiveRestart {
+    slice: u64,
+}
+
+impl PositiveRestart {
+    pub fn new(slice: u64) -> Option<Self> {
+        if slice == 0 { None } else { Some(Self { slice }) }
+    }
+}
+
+impl Strategy for PositiveRestart {
+    fn next(&mut self, view: &View, last: Option<&Report>) -> Request {
+        if let Some(report) = last {
+            match report.request {
+                Request::Search { .. } => {
+                    if report.delta.conflicts > 0 && view.level > 0 {
+                        return Request::Restart;
+                    }
+                }
+                Request::Restart => self.slice = self.slice.saturating_mul(2),
+                Request::Stop => return Request::Stop,
+            }
+        }
+        Request::Search { decisions: self.slice, polarity: Polarity::Positive, first: None }
+    }
+}
+
+// An adapter for an already loaded session. Models and proofs stay there.
+pub trait Session {
+    type Error;
+    fn status(&self) -> Status;
+    fn inspect(&self) -> View;
+    // Validate before mutation. Finish propagation and analysis before returning.
+    fn apply(&mut self, request: Request) -> Result<Work, Self::Error>;
+}
+
+pub fn drive<S: Session, P: Strategy>(
+    session: &mut S, policy: &mut P, mut remaining: u64,
+) -> Result<Status, S::Error> {
+    let mut last = None;
+    while session.status() == Status::Searching {
+        if remaining == 0 {
+            session.apply(Request::Stop)?;
+            break;
+        }
+        let request = policy.next(&session.inspect(), last.as_ref());
+        let delta = session.apply(request)?;
+        last = Some(Report { request, delta });
+        remaining -= 1;
+    }
+    Ok(session.status())
+}
+
+// Separate local search on the README formula only. Each pair lists the
+// variable indices in the first false clause. None means all clauses hold.
+fn unsatisfied(v: &[bool; 3]) -> Option<(usize, usize)> {
+    if v[0] && !v[1] { return Some((0, 1)); }
+    if v[0] && v[1] { return Some((0, 1)); }
+    if !v[0] && !v[2] { return Some((0, 2)); }
+    None
+}
+
+// None means UNKNOWN. Check the candidate even after the last allowed flip.
+fn walk(mut v: [bool; 3], seed: u32, mut flips: u64) -> Option<[bool; 3]> {
+    let mut rng = if seed == 0 { 1 } else { seed };
+    loop {
+        let (a, b) = match unsatisfied(&v) {
+            None => return Some(v),
+            Some(pair) => pair,
+        };
+        if flips == 0 { return None; }
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+        let i = if rng & 1 == 0 { a } else { b };
+        v[i] = !v[i];
+        flips -= 1;
+    }
+}
+
+// A scripted session checks policy decisions. It performs no SAT deductions.
+const ZERO: Work = Work { decisions: 0, propagations: 0, conflicts: 0, learned: 0 };
+
+struct Script {
+    status: Status,
+    level: usize,
+    total: Work,
+    expected: Request,
+}
+
+impl Session for Script {
+    type Error = Request;
+
+    fn status(&self) -> Status { self.status }
+
+    fn inspect(&self) -> View {
+        View { level: self.level, assigned: self.level, total: self.total }
+    }
+
+    fn apply(&mut self, request: Request) -> Result<Work, Request> {
+        if request != self.expected { return Err(request); }
+        match request {
+            Request::Stop => self.status = Status::Unknown,
+            Request::Restart => {
+                self.level = 0;
+                self.expected = positive(4);
+            }
+            Request::Search { decisions: 2, .. } => {
+                self.level = 1;
+                self.expected = Request::Restart;
+                self.total = Work { decisions: 2, propagations: 3, conflicts: 1, learned: 1 };
+                return Ok(self.total);
+            }
+            Request::Search { .. } => self.status = Status::Sat,
+        }
+        Ok(ZERO)
+    }
+}
+
+fn positive(decisions: u64) -> Request {
+    Request::Search { decisions, polarity: Polarity::Positive, first: None }
+}
+
+fn script(expected: Request) -> Script {
+    Script { status: Status::Searching, level: 0, total: ZERO, expected }
+}
+
+fn main() {
+    assert!(PositiveRestart::new(0).is_none());
+    let mut policy = PositiveRestart::new(2).unwrap();
+    let mut session = script(positive(2));
+    assert_eq!(drive(&mut session, &mut policy, 3), Ok(Status::Sat));
+    assert_eq!(drive(&mut session, &mut policy, 0), Ok(Status::Sat));
+
+    let root = View { level: 0, assigned: 2, total: Work { conflicts: 1, ..ZERO } };
+    let last = Report { request: positive(1), delta: root.total };
+    let mut one = PositiveRestart::new(1).unwrap();
+    assert_eq!(one.next(&root, Some(&last)), positive(1));
+
+    let mut stopped = script(Request::Stop);
+    assert_eq!(drive(&mut stopped, &mut NegativeFirst, 0), Ok(Status::Unknown));
+    let negative = Request::Search { decisions: 1, polarity: Polarity::Negative, first: None };
+    let mut rejected = script(positive(1));
+    assert_eq!(drive(&mut rejected, &mut NegativeFirst, 1), Err(negative));
+    assert_eq!(rejected.status(), Status::Searching);
+
+    assert_eq!(walk([false; 3], 1, 0), None);
+    assert_eq!(walk([false; 3], 1, 1), Some([false, false, true]));
+    assert_eq!(walk([false, true, true], 1, 0), Some([false, true, true]));
+    println!("Strategy examples passed");
+}

@@ -10,6 +10,15 @@ to try and which polarity to prefer without touching propagation or proof
 generation. The first interface operates on whole stretches of search.
 This keeps strategy calls out of the loop that visits clauses.
 
+## Writing strategies in Rattle
+
+The engine, public interface, built-in policies and user strategies all
+use Rattle. The [strategy example](../examples/strategies/src/main.rt)
+sketches a generic driver over a session and a policy. Its scripted
+session tests scheduling only. The example omits variable lookup and
+certificate access, and its separate local walk is outside the first
+release. Confirm the proposed signatures with the pinned compiler.
+
 ## What a strategy sees
 
 Consider the three clauses (¬x ∨ y), (¬x ∨ ¬y) and (x ∨ z). No unit
@@ -107,11 +116,11 @@ This checks a particular run. It does not prove the Rattle implementation.
 **UNKNOWN** makes no satisfiability claim. Malformed input, failed output
 and failed validation are errors. Never reinterpret any of these as UNSAT.
 
-## Candidate work for pick-next-task
+## Implementation milestones
 
-These are proposed deliverables in dependency order within each path.
-They are local design notes. When configuring issues, use native dependency
-links and record exact commands and expected artifacts in each plan.
+The table summarizes milestone dependencies. The [task hierarchy](tasks.md)
+breaks them into smaller deliverables and identifies checks that can start
+earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) for progress.
 
 | Deliverable | Depends on | Acceptance evidence |
 | --- | --- | --- |
