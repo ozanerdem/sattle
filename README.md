@@ -302,6 +302,9 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 - **Planned after the first release** — [Preprocessing](https://github.com/ozanerdem/sattle/issues/28) and [inprocessing](https://github.com/ozanerdem/sattle/issues/31).
 - **Implemented** — A pinned Rattle toolchain, a Bazel target and a
   [starter executable](src/main.rt) that prints `Hello, world!`.
+- **Implemented** — [Independent refutation checks for DIMACS fixtures](docs/tasks/issue-13/WALKTHROUGH.md).
+  The acceptance script uses pinned DRAT-trim to check additions by reverse
+  unit propagation and requires a final empty clause.
 - **Example only** — [Rattle strategies and a scripted session](examples/strategies/src/main.rt). The example has not yet been built with Rattle.
 - **Missing** — [Rattle tests, DIMACS input and model checking](https://github.com/ozanerdem/sattle/issues/2).
 - **Missing** — [Propagation and backtracking](https://github.com/ozanerdem/sattle/issues/3),

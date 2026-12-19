@@ -261,10 +261,14 @@ The empty conjunction is satisfiable.
 **UNSAT** requires a refutation. Start with an additions-only DRAT proof
 using reverse unit propagation (RUP). For each learned clause, assuming
 all its literals false must yield a contradiction by unit propagation
-using previous clauses. End with the empty clause. Check the proof against
-the original input with an independent checker in the acceptance suite.
-Checking one trace establishes a result for that input. Level 1 also
-requires a general proof of the checker's soundness.
+using previous clauses. The
+[external acceptance suite](tasks/issue-13/WALKTHROUGH.md) requires
+`0` on its own line for the final empty clause and checks each fixture
+against its original DIMACS input with pinned DRAT-trim in forward,
+RUP-only mode. The suite includes a trace that passes the broader DRAT
+check and fails RUP. Checking one trace establishes a result for that
+input. Level 1 also requires a general soundness proof for the Rattle
+checker.
 
 **UNKNOWN** makes no satisfiability claim. Malformed input, failed output
 and failed validation are errors. Never reinterpret any of these as UNSAT.
