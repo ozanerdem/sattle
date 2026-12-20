@@ -213,10 +213,13 @@ implemented as internal components. The database keeps the declared variable
 range and assigns clause IDs in the order it retains clauses. The trail uses
 those IDs to record reasons and can undo one decision level at a time.
 
-The planned session handles empty clauses, enqueues units and propagates
-to closure. Every subsequent operation starts with no pending implications or
-unresolved conflict. The proposed requests are semantic contracts. Rattle
-signatures can follow the first toolchain tests.
+The internal [propagator](tasks/issue-12/WALKTHROUGH.md) owns the trail and
+watch lists for a fixed working database. Loading handles empty clauses
+and enqueues units before draining the trail. A decision requires closure
+without conflict. Propagation after a decision either drains the trail or
+reports the ID of a clause whose literals are all false. Undo drops the
+latest decision level and any conflict it produced. The proposed session
+requests below define the strategy-facing contract.
 
 | Method | Required state | Effect |
 | --- | --- | --- |
@@ -282,16 +285,22 @@ clause deletion remain separate future work.
   empty clauses and rejects out-of-range literals, unterminated clauses
   and header count mismatches. The working copy keeps the first occurrence
   of each literal, skips tautologies and preserves empty clauses.
-- Watch two distinct literals in every non-unit working clause. When a
-  watch becomes false, keep a satisfied clause, move the watch to a
-  non-false replacement, or use the other watch to imply a literal or
-  detect conflict. Finish propagation before deciding.
+- Each working clause of length two or more has two distinct watched
+  positions. For each pending assignment, visit the list for the literal
+  it falsifies. Keep the watch if the other watched literal is true, or
+  move it to an unwatched literal that is true or unassigned. If neither
+  case applies, the other watch gives an implication when unassigned or
+  a conflict when false. Count each fully processed trail entry and each
+  watch inspected. A conflict leaves the current trail entry pending and
+  keeps the watches that still belong to its list.
 - An implication records a live reason. The caller must establish that
   the clause was unit under the preceding trail. Undoing one decision
   level clears its assignments and reasons. If the propagation cursor was
-  beyond the retained prefix, undo moves it to the end of that prefix. The
-  working database keeps clause IDs stable. The planned learning step
-  retains all learned clauses initially.
+  beyond the retained prefix, undo moves it to the end of that prefix.
+  Watch positions survive undo. The preceding level had reached closure
+  before the decision, and undo only changes literals from assigned to
+  unassigned. The working database keeps clause IDs stable. The planned
+  learning step retains all learned clauses initially.
 - For a non-root conflict, resolve backwards through reasons to the first
   unique implication point (first UIP). The learned clause has one
   current-level literal. Jump to the highest level among the other
@@ -329,7 +338,7 @@ earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) fo
 | Deliverable | Depends on | Acceptance evidence |
 | --- | --- | --- |
 | A. Read DIMACS and check models | — | The [parser tests](tasks/issue-9/EVIDENCE.md) cover retained clauses and malformed input. The [CNF evidence](tasks/issue-23/EVIDENCE.md) covers shared semantics and bounded literal conversion. The [model evidence](tasks/issue-10/EVIDENCE.md) covers the model checker theorem, truth-table agreement and rejection of invalid candidates. |
-| B. Propagate and undo decisions | A | The [B1 tests](tasks/issue-11/EVIDENCE.md) check normalization and exact trail restoration after undo. B2 will compare watched propagation with a full clause scan and check the resulting conflicts and reasons. |
+| B. Propagate and undo decisions | A | The [B1 tests](tasks/issue-11/EVIDENCE.md) check normalization and exact trail restoration after undo. The [B2 tests](tasks/issue-12/EVIDENCE.md) compare watched propagation with a full clause scan and check model preservation, conflicts, and reasons. |
 | C. Learn and certify | B2 for learning, A4 for the RUP proof | Prove the independent RUP checker sound. Reproduce the worked example and a backjump skipping an unrelated decision. Independently check refutations for contradictory units and all four sign combinations of a two-variable clause together. |
 | D. Drive bounded search | A3, C3 | Run both strategies through the same session methods. Compare uninterrupted and sliced runs with identical decisions. Verify rejected requests preserve state and a forced stop yields UNKNOWN. |
 | E. Expose the solver CLI | D, standalone checker | Run SAT, UNSAT, stopped and malformed fixtures end to end. Check models and proofs outside the solver and document invocation and exit codes in the README. |
