@@ -1,11 +1,12 @@
 # Additions-only RUP verification
 
-The full Bazel run uses Sattle revision
+The initial full Bazel run used Sattle revision
 `8afa45e4ffa202a5183be962c40f75efc29cd957`, rebased onto
 `021ac61a6042fbeb0524eda1f4e0f21418b2fb1a`.
 It uses Rattle revision `3237c1496bb7566637d2bacf51c67d8c984d4e56`
 and DRAT-trim revision `effa1dcce85c878236f8313133dff1a2b766cd7c`.
-The Linux amd64 container reported compiler SHA-256
+The Linux amd64 Ubuntu 24.04 container used Bazel 9.3.1 and reported
+compiler SHA-256
 `f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0`.
 The README, fixtures, checker and proof files matched the host snapshot
 by SHA-256. See the [approved plan](https://github.com/ozanerdem/sattle/issues/24#issuecomment-7880219938)
@@ -27,7 +28,16 @@ git diff --check
 git diff --check origin/main HEAD
 ```
 
-## External fixture results
+## Observed results
+
+| Check | Result |
+| --- | --- |
+| RUP proof build | Bazel checked the RUP theorem and typing, the test-bearing theorem, and the dependency proofs. Exit 0. |
+| Native runtime tests | All three RUP tests and both CNF tests passed. |
+| Starter and strategy example | Printed `Hello, world!` and `Strategy examples passed` and exited 0. |
+| Pinned external checker and README | All nine Python tests passed with DRAT-trim enabled. The README generated-region check passed. |
+
+## Refutation fixture results
 
 The Python suite passed all nine tests on macOS and in the Linux amd64
 verifier with the pinned DRAT-trim source. GCC emitted an implicit
@@ -39,7 +49,7 @@ check rejected the truncated proof before invoking DRAT-trim. The
 separate DRAT-mode run on the reversed order returned exit 0 and
 `s VERIFIED`, with one RAT lemma.
 
-| Fixture | Expected Rattle verdict | External result |
+| Fixture | Rattle verdict | External result |
 | --- | --- | --- |
 | Four binary clauses with `four-binary.rup` | Accept | Exit 0 |
 | Extended formula with `supported-order.rup` | Accept | Exit 0 |
@@ -57,10 +67,10 @@ and the same checker implementation. The four-binary fixture is a
 counterexample. The checker accepts its trace, and each assignment of
 the two variables falsifies one of the four clauses.
 
-The build command for both versions is
-`bazel build --jobs=1 //rup:rup`. Expect the false postcondition to fail
-at the proof of `check`. Restore the soundness postcondition and build
-again.
+Both variants use `bazel build --jobs=1 //rup:rup`. The build with the
+false postcondition exited 1. The checker proof established
+`RefutesCnf` where the changed contract required `SatisfiableCnf`.
+The proof build succeeded after restoring the soundness postcondition.
 
 ## Proof boundary
 
@@ -78,7 +88,8 @@ can abort before returning a verdict. `WorkspaceExhausted` reports a
 failed allocation for partial assignments. The planned standalone
 checker covers abnormal exits as validation errors. [Rattle's resource model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md) · [Issue #25](https://github.com/ozanerdem/sattle/issues/25)
 
-The pinned Rattle proof and runtime checks are pending. The external
-fixture results cover the recorded inputs.
+The fixture results cover the recorded inputs. The soundness theorem
+applies to every represented decoded formula for which the checker
+accepts the trace.
 
-README updated — Verification roadmap and Current status describe the decoded refutation checker and retain standalone validation as planned. The proof and runtime targets above are the checks for those claims.
+README updated — Verification roadmap and Current status describe the decoded refutation checker and retain standalone validation as planned. The proved library build, RUP runtime tests and generated-region check passed.
