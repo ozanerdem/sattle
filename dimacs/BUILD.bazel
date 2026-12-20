@@ -3,7 +3,10 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 rattle_library(
     name = "dimacs",
-    deps = ["@rattle//library/std"],
+    deps = [
+        "//cnf",
+        "@rattle//library/std",
+    ],
     proved = False,
 )
 

@@ -1,4 +1,4 @@
-use super::{MAX_VARIABLE_COUNT, decode_literal};
+use super::{MAX_VARIABLE_COUNT, check_model, decode_literal};
 
 fn check_literal(raw: i64, count: u64, index: u64, negative: bool) {
     let Some(literal) = decode_literal(raw, count) else {
@@ -7,7 +7,6 @@ fn check_literal(raw: i64, count: u64, index: u64, negative: bool) {
     assert!(literal.index() == index);
     assert!(literal.is_negative() == negative);
 }
-
 #[test]
 fn accepts_bounds_with_both_signs() {
     check_literal(1, 3, 1, false);
@@ -28,4 +27,47 @@ fn rejects_zero_and_out_of_range() {
     assert!(decode_literal(-1, 0).is_none());
     assert!(decode_literal(i64::MIN, MAX_VARIABLE_COUNT).is_none());
     assert!(decode_literal(1, MAX_VARIABLE_COUNT + 1).is_none());
+}
+
+#[test]
+fn truth_tables() {
+    assert!(check_model(0, &[], &[]));
+    assert!(!check_model(0, &[&[]], &[]));
+
+    let positive_unit: [&[i64]; 1] = [&[1]];
+    let negative_unit: [&[i64]; 1] = [&[-1]];
+    for (candidate, positive, negative) in [([1], true, false), ([-1], false, true)] {
+        assert!(check_model(1, &[], &candidate));
+        assert!(check_model(1, &positive_unit, &candidate) == positive);
+        assert!(check_model(1, &negative_unit, &candidate) == negative);
+        assert!(check_model(1, &[&[1, -1]], &candidate));
+        assert!(!check_model(1, &[&[]], &candidate));
+    }
+
+    let unused_second: [&[i64]; 2] = [&[1, 1], &[1, 1]];
+    let both_variables: [&[i64]; 2] = [&[1, 2], &[-1]];
+    for (candidate, unused, both) in [
+        ([-1, -2], false, false),
+        ([-1, 2], false, true),
+        ([1, -2], true, false),
+        ([1, 2], true, false),
+    ] {
+        assert!(check_model(2, &unused_second, &candidate) == unused);
+        assert!(check_model(2, &both_variables, &candidate) == both);
+    }
+}
+
+#[test]
+fn validates_all_candidate_entries() {
+    let clauses: [&[i64]; 1] = [&[1]];
+    assert!(check_model(2, &clauses, &[2, 1, 2, 1]));
+    assert!(!check_model(2, &clauses, &[1]));
+    assert!(!check_model(2, &clauses, &[1, 2, -2]));
+    assert!(!check_model(2, &clauses, &[1, 2, 3]));
+    assert!(!check_model(2, &clauses, &[1, 2, -3]));
+    assert!(!check_model(2, &clauses, &[1, 2, 0]));
+    assert!(!check_model(2, &clauses, &[1, 2, i64::MIN]));
+    assert!(!check_model(0, &[], &[1]));
+    assert!(!check_model(i64::MAX as u64, &[], &[]));
+    assert!(!check_model(i64::MAX as u64 + 1, &[], &[]));
 }

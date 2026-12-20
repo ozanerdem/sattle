@@ -1,0 +1,84 @@
+use super::{MAX_VARIABLE_COUNT, decode_literal};
+
+ghost { use Rattle.cnf.specs.Model as spec };
+ghost { from std.List use map };
+
+#[total]
+fn contains(candidate: &[i64], literal: i64) -> bool
+    ensures { result ≡ spec.occurs literal candidate.now }
+{
+    for &entry in candidate {
+        if entry == literal {
+            return true;
+        }
+    }
+    false
+}
+
+#[total]
+fn entries_in_range(count: u64, candidate: &[i64]) -> bool
+    requires { count ≤ types.MAX_VARIABLE_COUNT }
+    ensures { result ≡ spec.entries_in_range count candidate.now }
+{
+    for &entry in candidate {
+        if decode_literal(entry, count).is_none() {
+            return false;
+        }
+    }
+    true
+}
+
+#[total]
+fn complete_and_consistent(count: u64, candidate: &[i64]) -> bool
+    requires { count ≤ types.MAX_VARIABLE_COUNT }
+    ensures { result ≡ spec.assigned_through count candidate.now }
+{
+    let mut index = count;
+    while index > 0 {
+        let positive = contains(candidate, index as i64);
+        let negative = contains(candidate, -(index as i64));
+        if positive == negative {
+            return false;
+        }
+        index -= 1;
+    }
+    true
+}
+
+#[total]
+fn clause_holds(clause: &[i64], candidate: &[i64]) -> bool
+    ensures { result ≡ spec.clause_holds candidate.now clause.now }
+{
+    for &literal in clause {
+        if contains(candidate, literal) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Check a candidate represented by signed integers against the original clauses.
+/// Pass clauses from a decoded formula over variables 1 through `count`.
+/// The clauses and candidate use signed indices without zero terminators.
+#[total]
+pub fn check_model(count: u64, clauses: &[&[i64]], candidate: &[i64]) -> bool
+    ensures { result ≡ spec.accepts count (map (λ clause. clause.now) clauses.now) candidate.now }
+{
+    if count > MAX_VARIABLE_COUNT {
+        return false;
+    }
+    if !entries_in_range(count, candidate) {
+        return false;
+    }
+    if !complete_and_consistent(count, candidate) {
+        return false;
+    }
+
+    let mut satisfied = true;
+    for &clause in clauses {
+        if !clause_holds(clause, candidate) {
+            satisfied = false;
+        }
+    }
+    satisfied
+}

@@ -1,0 +1,40 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌≤◌
+from Rattle.cnf.crate.given use
+  model-check_model-given, model-clause_holds-given, model-complete_and_consistent-given,
+  model-contains-given, model-entries_in_range-given
+from Rattle.cnf.specs.Model use assigned_through, clause_holds, entries_in_range, formula_holds, occurs
+from std.Bool use ◌&&◌
+from std.List use map
+from std.Path use ◌≡◌
+
+abbrev pub model-contains {𝓁} : model-contains-given {𝓁, _}
+model-contains = record {
+  loop-entry = λ now. occurs now.literal now.entry-iterator ≡ occurs now.literal now.candidate.now;
+}
+
+abbrev pub model-entries_in_range {𝓁} : model-entries_in_range-given {𝓁, _}
+model-entries_in_range = record {
+  loop-entry = λ now. entries_in_range now.count now.entry-iterator ≡ entries_in_range now.count now.candidate.now;
+}
+
+abbrev pub model-complete_and_consistent {𝓁} : model-complete_and_consistent-given {𝓁, _}
+model-complete_and_consistent = record {
+  loop-index = λ now. (now.index ≤ now.count) ×
+    (assigned_through now.index now.candidate.now ≡ assigned_through now.count now.candidate.now);
+  loop-index-measure = λ now. now.index;
+}
+
+abbrev pub model-clause_holds {𝓁} : model-clause_holds-given {𝓁, _}
+model-clause_holds = record {
+  loop-literal = λ now. clause_holds now.candidate.now now.literal-iterator ≡ clause_holds now.candidate.now now.clause.now;
+}
+
+abbrev pub model-check_model {𝓁} : model-check_model-given {𝓁, _}
+model-check_model = record {
+  loop-clause = λ now. (now.satisfied && formula_holds now.candidate.now
+      (map (λ clause. clause.now) now.clause-iterator)) ≡
+    formula_holds now.candidate.now (map (λ clause. clause.now) now.clauses.now);
+}

@@ -28,6 +28,25 @@ impl OriginalFormula {
     pub fn clauses(&self) -> &[Vec<Literal>] {
         self.clauses.as_slice()
     }
+
+    /// Check signed model entries against the declared variables and original clauses.
+    pub fn check_model(&self, candidate: &[i64]) -> bool {
+        let mut signed_clauses = Vec::new();
+        for clause in self.clauses() {
+            let mut signed_clause = Vec::new();
+            for literal in clause.as_slice() {
+                // DIMACS decoding bounds variable indices by i64::MAX.
+                let variable = literal.variable as i64;
+                signed_clause.push(if literal.negative { -variable } else { variable });
+            }
+            signed_clauses.push(signed_clause);
+        }
+        let mut clause_views = Vec::new();
+        for clause in signed_clauses.as_slice() {
+            clause_views.push(clause.as_slice());
+        }
+        cnf::check_model(self.variable_count(), clause_views.as_slice(), candidate)
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]

@@ -5,6 +5,8 @@ from std.List use List, Mem, [], not-mem-nil
 from std.Logic use ∥∥₁_elim, ◌↔◌
 from std.Path use subst, ◌≡◌
 
+pub mod Model
+
 abbrev pub InRange : (count index : ℕ) → Type 0
 InRange count index = (0 < index) × (index ≤ count)
 

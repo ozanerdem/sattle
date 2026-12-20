@@ -1,3 +1,7 @@
 pub mod Examples
+pub mod Model
 
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.core.specs.Lemmas.Auto use auto
+from std.Bool use and-false, and-true, and_assoc, or-false, or-true
+
+pub ruleset default_tactic = (auto, and-false, and-true, and_assoc, or-false, or-true)
