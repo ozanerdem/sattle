@@ -173,8 +173,8 @@ fn replay(
     replay(variable_count, formula, trace, index + 1)
 }
 
-/// Checks a trace whose literals were decoded against `variable_count`.
-/// A workspace failure has a separate result from a rejected proof.
+/// Checks a trace against a formula. Decode both inputs against `variable_count`.
+/// Returns `Err(WorkspaceExhausted)` when allocation for partial assignments fails.
 #[total]
 pub fn check(
     variable_count: u64,

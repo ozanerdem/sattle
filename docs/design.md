@@ -125,7 +125,8 @@ forced assignment preserves every model that extends the current
 assignment. Each continuation assigns a previously free variable, and
 each replay step consumes one entry in the finite proof. Replay requires
 an explicit empty clause at the end. If it accepts, the decoded formula
-has no model. The library can report a workspace allocation failure.
+has no model. The totality proof assumes sufficient native stack space.
+The library reports a failed allocation for partial assignments.
 The [verification evidence](tasks/issue-24/EVIDENCE.md) records the
 proof boundary and comparison with the external checker.
 
