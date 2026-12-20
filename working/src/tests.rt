@@ -141,3 +141,235 @@ fn rejects_invalid_calls_before_mutating_the_trail() {
     trail.decide(lit(last_variable, true)).unwrap();
     assert!(trail.assignment(last_variable).is_some());
 }
+
+fn load(bytes: &[u8]) -> (Propagator, Propagation) {
+    let original = dimacs::decode(bytes.to_vec()).unwrap();
+    Propagator::load(WorkingDatabase::from_original(&original))
+}
+
+#[test]
+fn load_handles_empty_clauses_repeated_units_and_implication_chains() {
+    let (empty, result) = load(b"p cnf 0 0\n");
+    assert!(empty.trail().entries().is_empty());
+    assert_eq!(result, Propagation { processed_literals: 0, watch_visits: 0, conflict: None });
+
+    let (mut conflict, result) = load(b"p cnf 1 2\n1 0\n0\n");
+    assert_eq!(result, Propagation { processed_literals: 0, watch_visits: 0, conflict: Some(1) });
+    assert_eq!(conflict.undo_level(), Err(TrailError::AtRoot));
+    assert_eq!(conflict.propagate(), result);
+
+    let (opposed, result) = load(b"p cnf 1 3\n1 0\n1 0\n-1 0\n");
+    assert_eq!(result.conflict, Some(2));
+    assert_eq!(opposed.trail().entries(), &[entry(1, 0, Some(0))]);
+
+    let (chain, result) = load(b"p cnf 3 4\n1 1 0\n1 0\n-1 2 0\n-2 3 0\n");
+    assert_eq!(result, Propagation { processed_literals: 3, watch_visits: 2, conflict: None });
+    assert_eq!(chain.trail().entries(), &[
+        entry(1, 0, Some(0)),
+        entry(2, 0, Some(2)),
+        entry(3, 0, Some(3)),
+    ]);
+    let (sparse, result) = load(b"p cnf 9223372036854775807 2\n1 0\n-1 9223372036854775807 0\n");
+    assert_eq!(result, Propagation { processed_literals: 2, watch_visits: 1, conflict: None });
+    assert_eq!(sparse.trail().assignment(9_223_372_036_854_775_807).unwrap().reason, Some(1));
+}
+
+#[test]
+fn moves_a_watch_then_reuses_it_after_undo() {
+    let (mut state, root) = load(b"p cnf 3 1\n1 2 3 0\n");
+    assert_eq!(root, Propagation { processed_literals: 0, watch_visits: 0, conflict: None });
+
+    state.decide(lit(1, true)).unwrap();
+    assert_eq!(state.decide(lit(2, true)), Err(TrailError::PendingPropagation));
+    assert_eq!(state.trail().entries().len(), 1);
+    assert_eq!(state.propagate(), Propagation { processed_literals: 1, watch_visits: 1, conflict: None });
+    assert_eq!(state.watch_positions[0], [2, 1]);
+
+    state.decide(lit(2, true)).unwrap();
+    assert_eq!(state.propagate(), Propagation { processed_literals: 2, watch_visits: 1, conflict: None });
+    assert_eq!(state.trail().assignment(3), Some(&entry(3, 2, Some(0))));
+    state.undo_level().unwrap();
+    assert!(state.trail().assignment(3).is_none());
+    assert_eq!(state.watch_positions[0], [2, 1]);
+
+    state.decide(lit(3, false)).unwrap();
+    assert_eq!(state.propagate().watch_visits, 0);
+    state.decide(lit(2, true)).unwrap();
+    assert_eq!(state.propagate(), Propagation { processed_literals: 1, watch_visits: 1, conflict: None });
+    assert_eq!(state.watch_positions[0], [2, 1]);
+
+    state.undo_level().unwrap();
+    state.undo_level().unwrap();
+    state.undo_level().unwrap();
+    state.decide(lit(3, true)).unwrap();
+    assert_eq!(state.propagate(), Propagation { processed_literals: 1, watch_visits: 1, conflict: None });
+    assert_eq!(state.watch_positions[0], [0, 1]);
+}
+
+#[test]
+fn conflict_keeps_unvisited_watches_and_undo_restores_the_closed_prefix() {
+    let (mut state, root) = load(b"p cnf 5 6\n5 0\n1 3 4 0\n1 2 0\n1 -2 0\n1 3 0\n1 -4 0\n");
+    assert_eq!(root.processed_literals, 1);
+    state.decide(lit(1, true)).unwrap();
+    assert_eq!(state.propagate(), Propagation { processed_literals: 0, watch_visits: 4, conflict: Some(3) });
+    assert_eq!(state.trail().cursor(), 1);
+    assert_eq!(state.watch_positions[1], [2, 1]);
+    assert!(state.watch_lists.get(&1).unwrap().iter().any(|watch| watch.clause == 4));
+    assert_eq!(state.decide(lit(3, false)), Err(TrailError::UnresolvedConflict));
+    assert_eq!(state.propagate(), Propagation { processed_literals: 0, watch_visits: 0, conflict: Some(3) });
+    state.undo_level().unwrap();
+    assert_eq!(state.trail().entries(), &[entry(5, 0, Some(0))]);
+    assert_eq!(state.trail().cursor(), 1);
+    assert_eq!(state.propagate().conflict, None);
+
+    state.decide(lit(1, true)).unwrap();
+    assert_eq!(state.propagate(), Propagation { processed_literals: 0, watch_visits: 3, conflict: Some(3) });
+    state.undo_level().unwrap();
+    state.decide(lit(1, false)).unwrap();
+    assert_eq!(state.propagate(), Propagation { processed_literals: 1, watch_visits: 0, conflict: None });
+}
+
+fn collect_assignments(trail: &[TrailEntry], variable_count: usize) -> Vec<Option<bool>> {
+    let mut values = vec![None; variable_count];
+    for entry in trail {
+        values[entry.literal.variable as usize - 1] = Some(!entry.literal.negative);
+    }
+    values
+}
+
+fn scan_to_closure(
+    clauses: &[Vec<Literal>],
+    mut values: Vec<Option<bool>>,
+) -> Option<Vec<Option<bool>>> {
+    loop {
+        let mut assigned_unit = false;
+        for clause in clauses {
+            let mut satisfied = false;
+            let mut unassigned = 0;
+            let mut unit = None;
+            for literal in clause.as_slice() {
+                let variable = literal.variable as usize - 1;
+                match values[variable] {
+                    Some(value) => satisfied |= value != literal.negative,
+                    None => {
+                        unassigned += 1;
+                        unit = Some((variable, !literal.negative));
+                    }
+                }
+            }
+            if !satisfied {
+                if unassigned == 0 {
+                    return None;
+                }
+                if unassigned == 1 {
+                    let (variable, value) = unit.unwrap();
+                    values[variable] = Some(value);
+                    assigned_unit = true;
+                }
+            }
+        }
+        if !assigned_unit {
+            return Some(values);
+        }
+    }
+}
+
+fn extends_trail(model: u64, trail: &[TrailEntry]) -> bool {
+    trail.iter().all(|entry| {
+        let value = model & (1 << (entry.literal.variable - 1)) != 0;
+        value != entry.literal.negative
+    })
+}
+
+fn assert_propagation(state: &Propagator, incoming_len: usize, result: &Propagation) {
+    let trail = state.trail().entries();
+    let database = state.trail().database();
+    let input = &trail[..incoming_len];
+    let count = database.variable_count() as usize;
+    let expected = scan_to_closure(database.clauses(), collect_assignments(input, count));
+    match result.conflict {
+        None => assert_eq!(expected, Some(collect_assignments(trail, count))),
+        Some(id) => {
+            assert!(expected.is_none());
+            let values = collect_assignments(trail, count);
+            for literal in database.clause(id).unwrap() {
+                assert_eq!(values[literal.variable as usize - 1], Some(literal.negative));
+            }
+        }
+    }
+
+    for model in 0..(1 << count) {
+        if satisfied(database.clauses(), model) && extends_trail(model, input) {
+            assert!(result.conflict.is_none());
+            assert!(extends_trail(model, trail));
+        }
+    }
+    let mut prefix = vec![None; count];
+    for entry in trail {
+        let variable = entry.literal.variable as usize - 1;
+        assert!(prefix[variable].is_none());
+        if let Some(id) = entry.reason {
+            let mut contains_implied = false;
+            for literal in database.clause(id).unwrap() {
+                if literal == &entry.literal {
+                    contains_implied = true;
+                } else {
+                    assert_eq!(prefix[literal.variable as usize - 1], Some(literal.negative));
+                }
+            }
+            assert!(contains_implied);
+        }
+        prefix[variable] = Some(!entry.literal.negative);
+    }
+}
+
+fn check_decisions(state: &mut Propagator, count: u64) {
+    for variable in 1..=count {
+        if state.trail().assignment(variable).is_none() {
+            for negative in [false, true] {
+                state.decide(lit(variable, negative)).unwrap();
+                let incoming_len = state.trail().entries().len();
+                let result = state.propagate();
+                assert_propagation(state, incoming_len, &result);
+                if result.conflict.is_none() {
+                    check_decisions(state, count);
+                }
+                state.undo_level().unwrap();
+                assert_eq!(state.trail().entries().len(), incoming_len - 1);
+                assert_eq!(state.trail().cursor(), incoming_len - 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn agrees_with_a_full_scan_and_preserves_models_under_decision_trails() {
+    let candidates = [
+        vec![],
+        vec![lit(1, false)], vec![lit(1, true)],
+        vec![lit(2, false)], vec![lit(2, true)],
+        vec![lit(1, false), lit(2, false)], vec![lit(1, false), lit(2, true)],
+        vec![lit(1, true), lit(2, false)], vec![lit(1, true), lit(2, true)],
+    ];
+    for subset in 0..(1 << candidates.len()) {
+        let mut clauses = Vec::new();
+        for (index, candidate) in candidates.iter().enumerate() {
+            if subset & (1 << index) != 0 {
+                let mut clause = Vec::new();
+                for literal in candidate.as_slice() {
+                    clause.push(lit(literal.variable, literal.negative));
+                }
+                clauses.push(clause);
+            }
+        }
+        let (mut state, result) = Propagator::load(WorkingDatabase { variable_count: 2, clauses });
+        assert_propagation(&state, 0, &result);
+        if result.conflict.is_none() {
+            check_decisions(&mut state, 2);
+        }
+    }
+
+    let (mut state, result) = load(b"p cnf 4 4\n1 2 3 0\n-1 2 4 0\n-2 -3 0\n-3 -4 0\n");
+    assert_propagation(&state, 0, &result);
+    check_decisions(&mut state, 4);
+}

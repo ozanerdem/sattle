@@ -54,6 +54,181 @@ impl WorkingDatabase {
 }
 
 #[derive(Debug, PartialEq, Eq)]
+pub struct Propagation {
+    pub processed_literals: usize,
+    pub watch_visits: usize,
+    pub conflict: Option<ClauseId>,
+}
+
+struct Watch {
+    clause: ClauseId,
+    slot: usize,
+}
+
+/// Owns the trail and watches for a fixed working clause database.
+pub struct Propagator {
+    trail: WorkingState,
+    // The two positions in each non-unit clause, indexed by clause ID.
+    watch_positions: Vec<[usize; 2]>,
+    // A list contains precisely the watches on its signed literal.
+    watch_lists: HashMap<i64, Vec<Watch>>,
+    conflict: Option<ClauseId>,
+}
+
+impl Propagator {
+    /// Seed the root trail with units and propagate to closure or conflict.
+    pub fn load(database: WorkingDatabase) -> (Self, Propagation) {
+        let mut watch_positions = Vec::new();
+        let mut watch_lists: HashMap<i64, Vec<Watch>> = HashMap::new();
+        for (id, clause) in database.clauses().iter().enumerate() {
+            watch_positions.push([0, 1]);
+            if clause.len() >= 2 {
+                for slot in 0..2 {
+                    watch_lists.entry(signed_literal(&clause[slot])).or_default()
+                        .push(Watch { clause: id, slot });
+                }
+            }
+        }
+
+        let mut state = Self {
+            trail: WorkingState::new(database),
+            watch_positions,
+            watch_lists,
+            conflict: None,
+        };
+        state.seed_units();
+        let result = state.propagate();
+        (state, result)
+    }
+
+    pub fn trail(&self) -> &WorkingState {
+        &self.trail
+    }
+
+    /// Decide only after the current trail reaches closure without conflict.
+    pub fn decide(&mut self, literal: Literal) -> Result<(), TrailError> {
+        if self.conflict.is_some() {
+            return Err(TrailError::UnresolvedConflict);
+        }
+        self.trail.decide(literal)
+    }
+
+    /// Drop the latest decision and its implications, and clear its conflict.
+    /// The preceding level was closed, so its assignments and reasons survive
+    /// and the current watch positions can be reused.
+    pub fn undo_level(&mut self) -> Result<(), TrailError> {
+        self.trail.undo_level()?;
+        self.conflict = None;
+        Ok(())
+    }
+
+    /// Drain pending assignments, or stop at the first falsified clause.
+    /// Count each completed trail entry and each watch inspected in this call.
+    /// An entry interrupted by conflict stays pending until undo. A repeated
+    /// call on a conflicting state reports the same clause without more work.
+    pub fn propagate(&mut self) -> Propagation {
+        let start = self.trail.cursor();
+        let mut watch_visits = 0;
+        while self.conflict.is_none() {
+            let Some(entry) = self.trail.next_pending() else {
+                break;
+            };
+            let falsified = -signed_literal(&entry.literal);
+            self.conflict = self.visit_watches(falsified, &mut watch_visits);
+            if self.conflict.is_none() {
+                self.trail.advance_cursor().unwrap();
+            }
+        }
+        Propagation { processed_literals: self.trail.cursor() - start, watch_visits, conflict: self.conflict }
+    }
+
+    fn seed_units(&mut self) {
+        for id in 0..self.trail.database().clauses().len() {
+            let clause = self.trail.database().clause(id).unwrap();
+            if clause.is_empty() {
+                self.conflict = Some(id);
+                return;
+            }
+            if clause.len() == 1 {
+                let unit = &clause[0];
+                match literal_value(&self.trail, unit) {
+                    Some(true) => {}
+                    Some(false) => {
+                        self.conflict = Some(id);
+                        return;
+                    }
+                    None => {
+                        let literal = Literal { variable: unit.variable, negative: unit.negative };
+                        self.trail.imply(literal, id).unwrap();
+                    }
+                }
+            }
+        }
+    }
+
+    fn visit_watches(&mut self, falsified: i64, visits: &mut usize) -> Option<ClauseId> {
+        let Some(mut watches) = self.watch_lists.remove(&falsified) else {
+            return None;
+        };
+        let mut index = 0;
+        let mut conflict = None;
+        while index < watches.len() {
+            *visits += 1;
+            let id = watches[index].clause;
+            let slot = watches[index].slot;
+            let positions = &self.watch_positions[id];
+            let clause = self.trail.database().clause(id).unwrap();
+            let other_position = positions[1 - slot];
+            let other = &clause[other_position];
+            let other_value = literal_value(&self.trail, other);
+            if other_value == Some(true) {
+                index += 1;
+                continue;
+            }
+
+            let mut replacement = 0;
+            while replacement < clause.len() {
+                if replacement != positions[slot] && replacement != other_position
+                    && literal_value(&self.trail, &clause[replacement]) != Some(false)
+                {
+                    break;
+                }
+                replacement += 1;
+            }
+            if replacement < clause.len() {
+                let key = signed_literal(&clause[replacement]);
+                self.watch_positions[id][slot] = replacement;
+                self.watch_lists.entry(key).or_default().push(watches.swap_remove(index));
+                continue;
+            }
+
+            if other_value == Some(false) {
+                conflict = Some(id);
+                break;
+            }
+            let literal = Literal { variable: other.variable, negative: other.negative };
+            self.trail.imply(literal, id).unwrap();
+            index += 1;
+        }
+        // Restore retained watches, including any entries after a conflict.
+        if !watches.is_empty() {
+            self.watch_lists.insert(falsified, watches);
+        }
+        conflict
+    }
+}
+
+fn signed_literal(literal: &Literal) -> i64 {
+    // Decoding bounds all working literals by i64::MAX.
+    let variable = literal.variable as i64;
+    if literal.negative { -variable } else { variable }
+}
+
+fn literal_value(trail: &WorkingState, literal: &Literal) -> Option<bool> {
+    trail.assignment(literal.variable).map(|entry| entry.literal.negative == literal.negative)
+}
+
+#[derive(Debug, PartialEq, Eq)]
 pub struct TrailEntry {
     pub literal: Literal,
     pub level: usize,
@@ -66,6 +241,7 @@ pub enum TrailError {
     AlreadyAssigned,
     UnknownReason,
     PendingPropagation,
+    UnresolvedConflict,
     NoPendingPropagation,
     AtRoot,
 }
