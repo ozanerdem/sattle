@@ -56,7 +56,7 @@ The Python run used `DRAT_TRIM` from the
 | --- | --- |
 | Working library | All eight tests passed under the pinned compiler. |
 | DIMACS and shared CNF runtime targets | Both passed. |
-| Strategy example | Waiting for the shared scheduler. |
+| Strategy example | Printed `Strategy examples passed` and exited 0. |
 | README and whitespace | Both passed. The generated example text needed no edits. |
 | Python tests | All nine passed with the pinned external checker. |
 
