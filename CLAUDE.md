@@ -21,9 +21,8 @@ Sattle is an independent SAT solver in Rattle. Start with
 
 ## Build and verification
 
-The entry point is `src/main.rt`. Follow the README bootstrap instructions
-on x86-64 Linux with AVX2 before running `bazel run //:sattle`. The Rust
-dialect marker in Rattle source does not make this a Cargo project.
+The entry point is `src/main.rt`. Follow the README instructions for Docker
+on macOS, then run `bazel run --jobs=1 //:sattle` inside the container.
 The pinned Rattle submodule supplies the toolchain. The Bazel target uses
 `proved = False`. A successful build gives no formal correctness guarantee.
 
