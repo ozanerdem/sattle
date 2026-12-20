@@ -5,6 +5,7 @@ rattle_library(
     name = "dimacs",
     deps = ["@rattle//library/std"],
     proved = False,
+    visibility = ["//working:__pkg__"],
 )
 
 rattle_test(

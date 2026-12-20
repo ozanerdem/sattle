@@ -1,0 +1,143 @@
+use super::*;
+
+fn lit(variable: u64, negative: bool) -> Literal {
+    Literal { variable, negative }
+}
+
+fn satisfied(clauses: &[Vec<Literal>], assignment: u64) -> bool {
+    clauses.iter().all(|clause| {
+        clause.iter().any(|literal| {
+            let value = assignment & (1 << (literal.variable - 1)) != 0;
+            value != literal.negative
+        })
+    })
+}
+
+#[test]
+fn preserves_truth_for_every_assignment_of_each_fixture() {
+    let fixtures: &[&[u8]] = &[
+        b"p cnf 4 4\n1 1 0\n2 -2 0\n-3 2 -3 0\n-1 3 0\n",
+        b"p cnf 2 2\n-2 -2 0\n0\n",
+        b"p cnf 2 1\n-2 2 0\n",
+        b"p cnf 0 0\n",
+    ];
+    for &bytes in fixtures {
+        let original = dimacs::decode(bytes.to_vec()).unwrap();
+        let working = WorkingDatabase::from_original(&original);
+        assert_eq!(working.variable_count(), original.variable_count());
+        for assignment in 0..(1 << original.variable_count()) {
+            assert_eq!(
+                satisfied(original.clauses(), assignment),
+                satisfied(working.clauses(), assignment),
+            );
+        }
+    }
+}
+
+#[test]
+fn normalizes_only_the_working_copy_and_keeps_ids_in_input_order() {
+    let bytes = b"p cnf 4 4\n1 1 0\n2 -2 0\n-3 2 -3 0\n0\n";
+    let original = dimacs::decode(bytes.to_vec()).unwrap();
+    let database = WorkingDatabase::from_original(&original);
+    assert_eq!(database.variable_count(), 4);
+    assert_eq!(database.clause(0).unwrap(), &[lit(1, false)]);
+    assert_eq!(database.clause(1).unwrap(), &[lit(3, true), lit(2, false)]);
+    assert!(database.clause(2).unwrap().is_empty());
+    assert!(database.clause(3).is_none());
+    assert_eq!(original.bytes(), bytes.as_slice());
+    assert_eq!(original.variable_count(), 4);
+    assert_eq!(original.clauses(), &[
+        vec![lit(1, false), lit(1, false)],
+        vec![lit(2, false), lit(2, true)],
+        vec![lit(3, true), lit(2, false), lit(3, true)],
+        vec![],
+    ]);
+}
+
+fn entry(variable: u64, level: usize, reason: Option<ClauseId>) -> TrailEntry {
+    TrailEntry { literal: lit(variable, false), level, reason }
+}
+
+#[test]
+fn undoes_two_levels_and_restores_the_next_propagation_position() {
+    let original = dimacs::decode(b"p cnf 5 3\n1 0\n-2 3 0\n-4 5 0\n".to_vec()).unwrap();
+    let database = WorkingDatabase::from_original(&original);
+    let mut trail = WorkingState::new(database);
+    trail.imply(lit(1, false), 0).unwrap();
+    trail.advance_cursor().unwrap();
+
+    trail.decide(lit(2, false)).unwrap();
+    trail.imply(lit(3, false), 1).unwrap();
+    trail.advance_cursor().unwrap();
+    trail.advance_cursor().unwrap();
+
+    trail.decide(lit(4, false)).unwrap();
+    trail.imply(lit(5, false), 2).unwrap();
+    trail.advance_cursor().unwrap();
+    assert_eq!(trail.level_starts(), &[1, 3]);
+    assert_eq!(trail.cursor(), 4);
+    assert_eq!(trail.next_pending(), Some(&entry(5, 2, Some(2))));
+
+    trail.undo_level().unwrap();
+    assert_eq!(trail.entries(), &[
+        entry(1, 0, Some(0)),
+        entry(2, 1, None),
+        entry(3, 1, Some(1)),
+    ]);
+    assert_eq!(trail.level_starts(), &[1]);
+    assert!(trail.assignment(4).is_none());
+    assert!(trail.assignment(5).is_none());
+    let reason = trail.assignment(3).unwrap().reason.unwrap();
+    assert_eq!(trail.database().clause(reason).unwrap(), &[lit(2, true), lit(3, false)]);
+    assert_eq!(trail.cursor(), 3);
+    assert!(trail.next_pending().is_none());
+
+    trail.undo_level().unwrap();
+    assert_eq!(trail.entries(), &[entry(1, 0, Some(0))]);
+    assert!(trail.level_starts().is_empty());
+    assert!(trail.assignment(2).is_none());
+    assert!(trail.assignment(3).is_none());
+    let reason = trail.assignment(1).unwrap().reason.unwrap();
+    assert_eq!(trail.database().clause(reason).unwrap(), &[lit(1, false)]);
+    assert_eq!(trail.cursor(), 1);
+
+    assert_eq!(trail.undo_level(), Err(TrailError::AtRoot));
+    assert_eq!(trail.entries(), &[entry(1, 0, Some(0))]);
+    assert_eq!(trail.assignment(1), Some(&entry(1, 0, Some(0))));
+    assert!(trail.level_starts().is_empty());
+    assert_eq!(trail.cursor(), 1);
+    assert!(trail.next_pending().is_none());
+
+    trail.decide(lit(2, true)).unwrap();
+    assert_eq!(trail.next_pending().unwrap().literal, lit(2, true));
+    assert_eq!(trail.assignment(2).unwrap().reason, None);
+}
+
+#[test]
+fn rejects_invalid_calls_before_mutating_the_trail() {
+    let original = dimacs::decode(b"p cnf 9223372036854775807 1\n1 0\n".to_vec()).unwrap();
+    let database = WorkingDatabase::from_original(&original);
+    let mut trail = WorkingState::new(database);
+
+    assert_eq!(trail.advance_cursor(), Err(TrailError::NoPendingPropagation));
+    assert_eq!(trail.decide(lit(0, false)), Err(TrailError::VariableOutOfRange));
+    assert_eq!(
+        trail.decide(lit(9_223_372_036_854_775_808, false)),
+        Err(TrailError::VariableOutOfRange),
+    );
+    assert_eq!(trail.imply(lit(1, false), 1), Err(TrailError::UnknownReason));
+    assert!(trail.entries().is_empty());
+    assert!(trail.level_starts().is_empty());
+    assert_eq!(trail.cursor(), 0);
+
+    trail.imply(lit(1, false), 0).unwrap();
+    assert_eq!(trail.imply(lit(1, true), 0), Err(TrailError::AlreadyAssigned));
+    assert_eq!(trail.decide(lit(2, false)), Err(TrailError::PendingPropagation));
+    assert_eq!(trail.entries(), &[entry(1, 0, Some(0))]);
+    assert!(trail.level_starts().is_empty());
+    assert_eq!(trail.next_pending(), Some(&entry(1, 0, Some(0))));
+    trail.advance_cursor().unwrap();
+    let last_variable = trail.database().variable_count();
+    trail.decide(lit(last_variable, true)).unwrap();
+    assert!(trail.assignment(last_variable).is_some());
+}

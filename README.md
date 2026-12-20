@@ -332,7 +332,10 @@ then run `python3 scripts/check_readme.py --write`. Follow the
   The parser preserves the declared variables, original clauses and exact
   bytes read from a file or stdin.
 - **Missing** — [Total model checking](https://github.com/ozanerdem/sattle/issues/10).
-- **Missing** — [Propagation and backtracking](https://github.com/ozanerdem/sattle/issues/3),
+- **Implemented** — The [working clause database and reversible assignment trail](docs/tasks/issue-11/WALKTHROUGH.md).
+  The database normalizes a copy of the input. The trail can undo one decision
+  level at a time and keep root assignments.
+- **Missing** — [Watched propagation](https://github.com/ozanerdem/sattle/issues/12),
   [clause learning and checked UNSAT proofs](https://github.com/ozanerdem/sattle/issues/4).
 - **Missing** — [Session methods and bounded search](https://github.com/ozanerdem/sattle/issues/5),
   the [solver CLI](https://github.com/ozanerdem/sattle/issues/6) and
