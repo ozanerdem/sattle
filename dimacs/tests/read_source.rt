@@ -1,0 +1,22 @@
+#![dialect(Rust)]
+
+use std::env;
+use std::fs::File;
+use std::io::{self, Write};
+
+use dimacs::{LoadError, load};
+
+fn main() {
+    let result = match env::args().nth(1) {
+        Some(path) => load(&mut File::open(path).unwrap()),
+        None => load(&mut io::stdin()),
+    };
+    match result {
+        Ok(formula) => io::stdout().write_all(formula.bytes()).unwrap(),
+        Err(LoadError::Read(_)) => {
+            eprintln!("read failed");
+            std::process::exit(1);
+        }
+        Err(LoadError::Parse(error)) => panic!("invalid fixture: {:?}", error),
+    }
+}

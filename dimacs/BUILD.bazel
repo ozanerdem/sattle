@@ -1,0 +1,36 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library", "rattle_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+rattle_library(
+    name = "dimacs",
+    deps = ["@rattle//library/std"],
+    proved = False,
+)
+
+rattle_test(
+    name = "dimacs_test",
+    size = "small",
+    crate = ":dimacs",
+    proved = False,
+)
+
+rattle_binary(
+    name = "read_source",
+    root = "tests/read_source.rt",
+    srcs = ["tests/read_source.rt"],
+    testonly = True,
+    deps = [
+        ":dimacs",
+        "@rattle//library/std",
+    ],
+    proved = False,
+)
+
+sh_test(
+    name = "stdin_test",
+    size = "small",
+    srcs = ["tests/stdin_test.sh"],
+    args = ["$(rootpath :read_source)"],
+    data = [":read_source"],
+    tags = ["runs_program"],
+)

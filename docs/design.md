@@ -79,15 +79,25 @@ every assignment. F entails a clause when every model of F satisfies it.
 Two formulas over the same declared range are equivalent when they have
 the same models.
 
-The [literal conversion](../cnf/src/lib.rt) takes an already decoded
+The [DIMACS decoder](../dimacs/src/lib.rt) reads one `p cnf n m` header.
+The counts `n` and `m` are decimal integers from zero through
+`2^63 − 1`. The decoder skips blank lines and comment lines whose first
+non-whitespace byte is `c`. Lines end at LF. Fields are separated by
+spaces, tabs, form feeds, carriage returns or line feeds. After the
+header, decimal literals may have a leading minus sign. An unsigned zero
+ends a clause. The decoder checks the
+number of terminated clauses against `m` and checks each nonzero
+literal's magnitude against `n`. Every accepted literal becomes a
+positive variable index and a sign. The result retains all clauses and
+literals in input order alongside the original bytes.
+
+The [CNF library’s literal converter](../cnf/src/lib.rt) takes a decoded
 `i64` and a declared count in 0 through `i64::MAX`. Its contract
 requires a successful result exactly when the mathematical magnitude is
 in 1 through n, with the original sign as the polarity. The function
 computes the magnitude as an unsigned integer, so even `i64::MIN` can
 be rejected by the range check. A ghost field proves that the returned
-index is positive without taking space at runtime. In DIMACS input, zero
-terminates a clause. The parser will handle that convention before
-passing nonzero tokens to the conversion.
+index is positive without taking space at runtime.
 
 Prove two contracts over decoded inputs in Rattle using AnTT.
 
@@ -115,8 +125,9 @@ Each successful propagation assigns a previously free variable. Each
 replay step consumes one entry in the finite proof. Record axioms and demonstrate a false contract fails
 verification. Keep an external checker for independent acceptance tests.
 
-The host preserves the original bytes independently of search, including
-for stdin. The standalone checker reads those bytes and the complete
+The input loader reads its supplied stream through EOF, including stdin,
+and keeps the original bytes alongside the decoded clauses. The planned
+standalone checker reads those bytes and the complete
 candidate. Publish a conclusion only after matching the claim to successful
 validation. Reject missing, malformed or trailing evidence. Checker or I/O
 failure is an error. A stopped run needs no certificate. Document trust in
@@ -246,10 +257,10 @@ clause deletion remain separate future work.
 
 ## Engine invariants
 
-- Interpret zero as a DIMACS clause terminator. Reject out-of-range
-  literals, unterminated clauses and header count mismatches as input
-  errors. Preserve empty clauses. Remove duplicate literals and skip
-  tautologies in the working copy only.
+- The DIMACS decoder interprets zero as a clause terminator, preserves
+  empty clauses and rejects out-of-range literals, unterminated clauses
+  and header count mismatches. The planned working copy removes duplicate
+  literals and skips tautologies.
 - Watch two distinct literals in every non-unit working clause. When a
   watch becomes false, keep a satisfied clause, move the watch to a
   non-false replacement, or use the other watch to imply a literal or
@@ -293,7 +304,7 @@ earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) fo
 
 | Deliverable | Depends on | Acceptance evidence |
 | --- | --- | --- |
-| A. Read DIMACS and check models | — | Prove model checking over the shared CNF semantics. Parse a clause spanning lines, unused variables, duplicates, a tautology, an empty clause and zero clauses. Reject malformed counts and invalid models. |
+| A. Read DIMACS and check models | — | The [parser tests](tasks/issue-9/EVIDENCE.md) cover clauses spanning lines, unused variables, duplicates, a tautology, an empty clause, zero clauses and malformed input. The [CNF evidence](tasks/issue-23/EVIDENCE.md) covers shared semantics and bounded literal conversion. The remaining work is to prove total model checking and test rejection of invalid models. |
 | B. Propagate and undo decisions | A | Compare watched propagation with a full clause scan on small formulas. Check conflicts, reasons and restoration after undo. |
 | C. Learn and certify | B2 for learning, A4 for the RUP proof | Prove the independent RUP checker sound. Reproduce the worked example and a backjump skipping an unrelated decision. Independently check refutations for contradictory units and all four sign combinations of a two-variable clause together. |
 | D. Drive bounded search | A3, C3 | Run both strategies through the same session methods. Compare uninterrupted and sliced runs with identical decisions. Verify rejected requests preserve state and a forced stop yields UNKNOWN. |
