@@ -79,9 +79,10 @@ contract relates the index to the formula’s upper bound n.
 The [DIMACS decoder](../dimacs/src/lib.rt) reads one `p cnf n m` header.
 The counts `n` and `m` are decimal integers from zero through
 `2^63 − 1`. The decoder skips blank lines and comment lines whose first
-non-whitespace byte is `c`. Lines end at LF and fields are separated by
-ASCII whitespace. After the header, decimal literals may have a leading
-minus sign. An unsigned zero ends a clause. The decoder checks the
+non-whitespace byte is `c`. Lines end at LF. Fields are separated by
+spaces, tabs, form feeds, carriage returns or line feeds. After the
+header, decimal literals may have a leading minus sign. An unsigned zero
+ends a clause. The decoder checks the
 number of terminated clauses against `m` and checks each nonzero
 literal's magnitude against `n`. Every accepted literal becomes a
 positive variable index and a sign. The result retains all clauses and
@@ -297,7 +298,7 @@ earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) fo
 
 | Deliverable | Depends on | Acceptance evidence |
 | --- | --- | --- |
-| A. Read DIMACS and check models | — | The [parser tests](tasks/issue-9/EVIDENCE.md) cover clauses spanning lines, unused variables, duplicates, a tautology, an empty clause, zero clauses and malformed input. The remaining work is to prove model checking over the shared CNF semantics and test rejection of invalid models. |
+| A. Read DIMACS and check models | — | The [parser tests](tasks/issue-9/EVIDENCE.md) cover clauses spanning lines, unused variables, duplicates, a tautology, an empty clause, zero clauses and malformed input. The remaining work is to define shared CNF semantics and prove bounded literal conversion, then prove total model checking and test rejection of invalid models. |
 | B. Propagate and undo decisions | A | Compare watched propagation with a full clause scan on small formulas. Check conflicts, reasons and restoration after undo. |
 | C. Learn and certify | B2 for learning, A4 for the RUP proof | Prove the independent RUP checker sound. Reproduce the worked example and a backjump skipping an unrelated decision. Independently check refutations for contradictory units and all four sign combinations of a two-variable clause together. |
 | D. Drive bounded search | A3, C3 | Run both strategies through the same session methods. Compare uninterrupted and sliced runs with identical decisions. Verify rejected requests preserve state and a forced stop yields UNKNOWN. |
