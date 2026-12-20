@@ -364,8 +364,11 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 - **Implemented** — The [working clause database and reversible assignment trail](docs/tasks/issue-11/WALKTHROUGH.md).
   The database normalizes a copy of the input. The trail can undo one decision
   level at a time and keep root assignments.
-- **Missing** — [Watched propagation](https://github.com/ozanerdem/sattle/issues/12)
-  and [clause learning and proof logging](https://github.com/ozanerdem/sattle/issues/4).
+- **Implemented** — [Two-watched-literal propagation](docs/tasks/issue-12/WALKTHROUGH.md)
+  in the working solver. Loading and propagating after a decision reach
+  unit closure or report a conflicting clause. Undo restores the preceding
+  trail and keeps the current watch positions.
+- **Missing** — [Clause learning and proof logging](https://github.com/ozanerdem/sattle/issues/4).
 - **Missing** — [Session methods and bounded search](https://github.com/ozanerdem/sattle/issues/5),
   the [solver CLI](https://github.com/ozanerdem/sattle/issues/6) and
   [strategy interaction tests](https://github.com/ozanerdem/sattle/issues/7).
