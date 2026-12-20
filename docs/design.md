@@ -141,15 +141,21 @@ The library reports a failed allocation for partial assignments.
 The [verification evidence](tasks/issue-24/EVIDENCE.md) records the
 proof boundary and comparison with the external checker.
 
-The input loader reads its supplied stream through EOF, including stdin,
-and keeps the original bytes alongside the decoded clauses. The planned
-standalone checker reads those bytes and the complete
-candidate. Publish a conclusion only after matching the claim to successful
-validation. Reject missing, malformed or trailing evidence. Checker or I/O
-failure is an error. A stopped run needs no certificate. Document trust in
-decoding, serialization, process supervision, the Rattle frontend and
-execution environment. A theorem over decoded values alone cannot establish
-that the bytes were interpreted correctly.
+The [standalone checker](tasks/issue-25/WALKTHROUGH.md) reads the original
+DIMACS stream and a complete candidate separately from search. The claim
+at the start of the candidate selects the model or refutation checker.
+The process exits successfully only after checking all evidence against
+the original decoded clauses. It rejects missing or malformed evidence
+and extra data after the final record. File and stream failures have
+their own error exit.
+
+The future solver host must keep a snapshot of the exact input bytes
+given to search and send that snapshot to the checker before publishing
+SAT or UNSAT. A stopped run needs no certificate. The host must also
+treat a timeout or abnormal exit as a validation error. The library
+proofs cover decoded values. The result for an input stream relies on
+decoding, conversion, serialization, I/O, process supervision, the
+Rattle toolchain, and the execution environment.
 
 ### Level 2 — Prove that deductions preserve solutions consistent with the trail
 

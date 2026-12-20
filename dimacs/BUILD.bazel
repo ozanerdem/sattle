@@ -8,7 +8,10 @@ rattle_library(
         "@rattle//library/std",
     ],
     proved = False,
-    visibility = ["//working:__pkg__"],
+    visibility = [
+        "//certificate:__pkg__",
+        "//working:__pkg__",
+    ],
 )
 
 rattle_test(
