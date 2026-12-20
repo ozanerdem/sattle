@@ -64,9 +64,15 @@ In a disposable copy, replace the checker's soundness postcondition
 with a claim that acceptance guarantees a satisfying assignment for
 the represented formula. Keep the same representation of the formula
 and the same checker implementation. The four-binary fixture is a
-counterexample. The checker accepts its trace, and each assignment of
-the two variables falsifies one of the four clauses.
+counterexample. The runtime test accepts its trace. The proof target
+checks [the four-binary example](../../../rup/proofs/Examples.antt).
+Its `rejects_model_claim` theorem selects a falsified clause for each
+assignment of the two variables, so a model-existence claim on the
+encoded fixture leads to a contradiction.
 
+The disposable copy defines `SatisfiableCnf` with the same decoding
+relation and a satisfying assignment as its conclusion. It instantiates
+`rejects_model_claim` at that type in `counterexample_to_mutated_contract`.
 Both variants use `bazel build --jobs=1 //rup:rup`. The build with the
 false postcondition exited 1. The checker proof established
 `RefutesCnf` where the changed contract required `SatisfiableCnf`.

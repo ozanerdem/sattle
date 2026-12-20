@@ -3,6 +3,7 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 pub mod Logic
 pub mod Encoding
+pub mod Examples
 
 use Rattle.rup.crate.needs as needs
 from Rattle.rup.crate.proofs.Encoding use refutes_cnf
