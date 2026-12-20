@@ -1,0 +1,182 @@
+from Prim.Native.Nat use ℕ, suc, zero, ◌<◌, ◌≤◌
+from Rattle.cnf.specs use Assignment, Clause, Formula, InRange, Literal, SatisfiesClause, SatisfiesFormula,
+  SatisfiesLiteral, Variable
+from Rattle.cnf.specs.Model use accepts, all, any, assigned_through, in_range, one_sign, occurs
+from Rattle.cnf.types use MAX_VARIABLE_COUNT
+from RattleIntegers.Integer use ℤ, eqb_ℤ, magnitude, neg_ℤ, negsuc, pos
+from native.Bool use leb, leb-eq-true_iff, ltb, ltb-eq-true_iff
+from std.Bool use Bool, So, So-prop, and-eq-true_iff, beq, false, false≢true, not, or-eq-true_iff,
+  true, true≢false, ◌&&◌, ◌||◌
+from std.List use List, Mem, map, mem-cons, mem-cons_of_mem, mem-cons_self, not-mem-nil, [], ◌∷◌
+from std.Logic use inl, inr, ∥∥₁_elim, ∥∥₁_prop, ◌↔◌, ◌⊎◌
+use std.Logic.Or
+from std.Path use ap, refl, subst, sym, ◌≡◌, ◌∙◌
+
+-- Relate the Boolean folds used by the implementation to list membership.
+all-members : {A : Type 0} (test : A → Bool) (items : List A) →
+  So (all test items) ↔ ((x : A) → Mem x items → So (test x))
+all-members test [] = (λ _ _ member. absurd (not-mem-nil member), λ _. refl)
+all-members test (head ∷ tail) =
+  let halves = and-eq-true_iff (test head) (all test tail) in
+  let rest = all-members test tail in
+  (λ yes x member. Or.elim (So-prop (test x)) (mem-cons.0 member)
+    (λ eq. subst (λ a. So (test a)) (sym eq) ((halves.0 yes).0))
+    (λ in_tail. rest.0 ((halves.0 yes).1) x in_tail),
+  λ checked. halves.1
+    (checked head mem-cons_self, rest.1 (λ x member. checked x (mem-cons_of_mem head member))))
+
+any-member : {A : Type 0} (test : A → Bool) (items : List A) →
+  So (any test items) ↔ ∥ ((x : A) × Mem x items × So (test x)) ∥₁
+any-member test [] = (λ e. absurd (false≢true e),
+  λ w. ∥∥₁_elim w (So-prop false) (λ hit. absurd (not-mem-nil hit.1)))
+any-member test (head ∷ tail) =
+  let halves = or-eq-true_iff (test head) (any test tail) in
+  let rest = any-member test tail in
+  (λ yes. Or.elim ∥∥₁_prop (halves.0 yes)
+    (λ hit. ∣ (head, mem-cons_self, hit) ∣₁)
+    (λ hit. ∥∥₁_elim (rest.0 hit) ∥∥₁_prop
+      (λ w. ∣ (w.0, mem-cons_of_mem head w.1, w.2) ∣₁)),
+  λ witness. ∥∥₁_elim witness (So-prop (any test (head ∷ tail))) λ w.
+    Or.elim (So-prop (any test (head ∷ tail))) (mem-cons.0 w.1)
+      (λ eq. halves.1 (Or.inl (subst (λ a. So (test a)) eq w.2)))
+      (λ in_tail. halves.1 (Or.inr (rest.1 ∣ (w.0, in_tail, w.2) ∣₁))))
+
+any-map : {A B : Type 0} (test : B → Bool) (encode : A → B) (items : List A) →
+  any test (map encode items) ≡ any (λ x. test (encode x)) items
+any-map test encode [] = refl
+any-map test encode (head ∷ items) = ap (λ b. test (encode head) || b) (any-map test encode items)
+
+all-map : {A B : Type 0} (test : B → Bool) (encode : A → B) (items : List A) →
+  all test (map encode items) ≡ all (λ x. test (encode x)) items
+all-map test encode [] = refl
+all-map test encode (head ∷ items) = ap (λ b. test (encode head) && b) (all-map test encode items)
+
+same-integer : (a b : ℤ) → So (eqb_ℤ a b) ↔ (a ≡ b)
+same-integer (pos _) (pos _) = grind_qf
+same-integer (pos _) (negsuc _) = grind_qf
+same-integer (negsuc _) (pos _) = grind_qf
+same-integer (negsuc _) (negsuc _) = grind_qf
+
+pub occurs-iff-member : (entry : ℤ) (candidate : List ℤ) → So (occurs entry candidate) ↔ Mem entry candidate
+occurs-iff-member entry candidate =
+  let witness = any-member (λ x. eqb_ℤ x entry) candidate in
+  (λ yes. ∥∥₁_elim (witness.0 yes) ∥∥₁_prop λ w.
+    subst (λ x. Mem x candidate) ((same-integer w.0 entry).0 w.2) w.1,
+  λ member. witness.1 ∣ (entry, member, (same-integer entry entry).1 refl) ∣₁)
+
+one-sign-iff : (positive negative : Bool) → So (not (beq positive negative)) ↔ (negative ≡ not positive)
+one-sign-iff false false = (λ e. absurd (false≢true e), λ e. absurd (false≢true e))
+one-sign-iff false true = (λ _. refl, λ _. refl)
+one-sign-iff true false = (λ _. refl, λ _. refl)
+one-sign-iff true true = (λ e. absurd (false≢true e), λ e. absurd (true≢false e))
+
+covered : (count : ℕ) (candidate : List ℤ) → So (assigned_through count candidate) ↔
+  ((index : ℕ) → InRange count index → So (one_sign index candidate))
+covered zero candidate = (λ _ _ bounds. absurd (omega (bounds.0, bounds.1)), λ _. refl)
+covered (suc count) candidate =
+  let halves = and-eq-true_iff (one_sign (suc count) candidate) (assigned_through count candidate) in
+  let rest = covered count candidate in
+  (λ yes index bounds.
+    let parts = halves.0 yes in
+    let cases : (index ≡ suc count) ⊎ (index ≤ count) = omega (bounds.1) in
+    elim cases [
+      inl top ↦ subst (λ i. So (one_sign i candidate)) (sym top) parts.0
+      | inr prior ↦ rest.0 parts.1 index (bounds.0, prior)
+    ],
+  λ each. halves.1
+    (each (suc count) (omega, omega), rest.1 (λ index bounds. each index (bounds.0, omega (bounds.1)))))
+
+abbrev pub Represents : {count : ℕ} → List ℤ → Assignment count → Type 0
+Represents {count} candidate assignment =
+  ((entry : ℤ) → Mem entry candidate → InRange count (magnitude entry)) ×
+  ((v : Variable count) →
+    (occurs (pos v.index) candidate ≡ assignment v) ×
+    (occurs (neg_ℤ (pos v.index)) candidate ≡ not (assignment v)))
+
+range-iff : (count : ℕ) (entry : ℤ) → So (in_range count entry) ↔ InRange count (magnitude entry)
+range-iff count entry =
+  let lo = ltb-eq-true_iff 0 (magnitude entry) in
+  let hi = leb-eq-true_iff (magnitude entry) count in
+  let halves = and-eq-true_iff (ltb 0 (magnitude entry)) (leb (magnitude entry) count) in
+  (λ yes. let pair = halves.0 yes in (lo.0 pair.0, hi.0 pair.1),
+  λ pair. halves.1 (lo.1 pair.0, hi.1 pair.1))
+
+abbrev pub signed_literal : {count : ℕ} → Literal count → ℤ
+signed_literal literal = elim literal.negative [
+  false ↦ pos literal.variable.index
+  | true ↦ neg_ℤ (pos literal.variable.index)
+]
+
+abbrev pub signed_clauses : (formula : Formula) → List (List ℤ)
+signed_clauses formula = map (map signed_literal) formula.clauses
+
+negation-true : (value : Bool) → So (not value) ↔ (value ≡ false)
+negation-true false = (λ _. refl, λ _. refl)
+negation-true true = (λ e. absurd (false≢true e), λ e. absurd (true≢false e))
+
+literal-iff : {count : ℕ} {candidate : List ℤ} {assignment : Assignment count} →
+  Represents candidate assignment → (literal : Literal count) →
+    So (occurs (signed_literal literal) candidate) ↔ SatisfiesLiteral assignment literal
+literal-iff {candidate = candidate} {assignment = assignment} model (record { variable = v; negative = false }) =
+  (λ yes. sym (model.1 v).0 ∙ yes, λ sat. (model.1 v).0 ∙ sat)
+literal-iff {candidate = candidate} {assignment = assignment} model (record { variable = v; negative = true }) =
+  let not_true = negation-true (assignment v) in
+  (λ yes. not_true.0 (sym (model.1 v).1 ∙ yes), λ sat. (model.1 v).1 ∙ not_true.1 sat)
+
+clause-iff : {count : ℕ} {candidate : List ℤ} {assignment : Assignment count} →
+  Represents candidate assignment → (clause : Clause count) →
+    So (any (λ entry. occurs entry candidate) (map signed_literal clause)) ↔ SatisfiesClause assignment clause
+clause-iff {candidate = candidate} model clause =
+  let expand = any-map (λ entry. occurs entry candidate) signed_literal clause in
+  let witness = any-member (λ literal. occurs (signed_literal literal) candidate) clause in
+  (λ yes. ∥∥₁_elim (witness.0 (sym expand ∙ yes)) ∥∥₁_prop λ w.
+    ∣ (w.0, w.1, (literal-iff model w.0).0 w.2) ∣₁,
+  λ sat. expand ∙ witness.1 (∥∥₁_elim sat ∥∥₁_prop λ w.
+    ∣ (w.0, w.1, (literal-iff model w.0).1 w.2) ∣₁))
+
+formula-iff : (formula : Formula) {candidate : List ℤ} {assignment : Assignment formula.variable_count} →
+  Represents candidate assignment →
+    So (all (λ clause. any (λ entry. occurs entry candidate) clause) (signed_clauses formula)) ↔
+    SatisfiesFormula formula assignment
+formula-iff formula {candidate} model =
+  let test : List ℤ → Bool = λ clause. any (λ entry. occurs entry candidate) clause in
+  let expand = all-map test (map signed_literal) formula.clauses in
+  let every = all-members (λ clause. test (map signed_literal clause)) formula.clauses in
+  (λ yes clause member. (clause-iff model clause).0 (every.0 (sym expand ∙ yes) clause member),
+  λ sat. expand ∙ every.1 (λ clause member. (clause-iff model clause).1 (sat clause member)))
+
+-- check_model returns the Boolean on the left for the corresponding decoded inputs.
+pub accepts-exactly-models : (formula : Formula) (candidate : List ℤ) →
+  formula.variable_count ≤ MAX_VARIABLE_COUNT →
+  So (accepts formula.variable_count (signed_clauses formula) candidate) ↔
+    ((assignment : Assignment formula.variable_count) × Represents candidate assignment ×
+      SatisfiesFormula formula assignment)
+accepts-exactly-models formula candidate supported =
+  let count = formula.variable_count in
+  let supported_test = leb-eq-true_iff count MAX_VARIABLE_COUNT in
+  let range = all-members (in_range count) candidate in
+  let coverage = covered count candidate in
+  let formula_test = all (λ clause. any (λ entry. occurs entry candidate) clause) (signed_clauses formula) in
+  let a = all (in_range count) candidate in
+  let b = assigned_through count candidate in
+  let outer = and-eq-true_iff (leb count MAX_VARIABLE_COUNT) (a && (b && formula_test)) in
+  let middle = and-eq-true_iff a (b && formula_test) in
+  let inner = and-eq-true_iff b formula_test in
+  (λ yes.
+    let checks = middle.0 ((outer.0 yes).1) in
+    let parts = inner.0 checks.1 in
+    let assignment : Assignment count = λ v. occurs (pos v.index) candidate in
+    let model : Represents candidate assignment =
+      (λ entry member. (range-iff count entry).0 (range.0 checks.0 entry member),
+        λ v. (refl, (one-sign-iff (assignment v) (occurs (neg_ℤ (pos v.index)) candidate)).0
+          (coverage.0 parts.0 v.index v.in_range))) in
+    (assignment, model, (formula-iff formula model).0 parts.1),
+  λ witness.
+    let checked = range.1 (λ entry member. (range-iff count entry).1 (witness.1.0 entry member)) in
+    let assigned = coverage.1 λ index bounds.
+      let v : Variable count = record { index = index; in_range = bounds } in
+      let signs = witness.1.1 v in
+      (one-sign-iff (occurs (pos index) candidate) (occurs (neg_ℤ (pos index)) candidate)).1
+        (signs.1 ∙ ap not (sym signs.0)) in
+    outer.1 (supported_test.1 supported, middle.1 (checked,
+      inner.1 (assigned, (formula-iff formula witness.1).1 witness.2))))

@@ -1,0 +1,44 @@
+from Prim.Native.Nat use ℕ, suc, zero
+from Rattle.cnf.types use MAX_VARIABLE_COUNT
+from RattleIntegers.Integer use ℤ, eqb_ℤ, magnitude, neg_ℤ, pos
+from native.Bool use leb, ltb
+from std.Bool use Bool, beq, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+
+abbrev pub all : {A : Type 0} → (A → Bool) → List A → Bool
+all _ [] = true
+all test (entry ∷ rest) = test entry && all test rest
+
+abbrev pub any : {A : Type 0} → (A → Bool) → List A → Bool
+any _ [] = false
+any test (entry ∷ rest) = test entry || any test rest
+
+abbrev pub occurs : ℤ → List ℤ → Bool
+occurs literal = any (λ entry. eqb_ℤ entry literal)
+
+abbrev pub in_range : ℕ → ℤ → Bool
+in_range count entry = ltb 0 (magnitude entry) && leb (magnitude entry) count
+
+abbrev pub entries_in_range : ℕ → List ℤ → Bool
+entries_in_range count = all (in_range count)
+
+abbrev pub one_sign : ℕ → List ℤ → Bool
+one_sign index candidate =
+  let positive = occurs (pos index) candidate in
+  let negative = occurs (neg_ℤ (pos index)) candidate in
+  not (beq positive negative)
+
+abbrev pub assigned_through : ℕ → List ℤ → Bool
+assigned_through zero _ = true
+assigned_through (suc index) candidate = one_sign (suc index) candidate && assigned_through index candidate
+
+abbrev pub clause_holds : List ℤ → List ℤ → Bool
+clause_holds candidate = any (λ literal. occurs literal candidate)
+
+abbrev pub formula_holds : List ℤ → List (List ℤ) → Bool
+formula_holds candidate = all (clause_holds candidate)
+
+abbrev pub accepts : ℕ → List (List ℤ) → List ℤ → Bool
+accepts count clauses candidate =
+  leb count MAX_VARIABLE_COUNT &&
+    (entries_in_range count candidate && (assigned_through count candidate && formula_holds candidate clauses))

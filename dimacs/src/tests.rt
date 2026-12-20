@@ -90,3 +90,19 @@ fn reports_parse_failure_from_the_loader() {
         Err(LoadError::Parse(ParseError::UnterminatedClause)),
     ));
 }
+#[test]
+fn check_models_directly_after_decoding() {
+    let Ok(formula) = super::decode(b"p cnf 2 1\n1 0\n".to_vec()) else {
+        panic!("the unit fixture should decode");
+    };
+    assert!(!formula.check_model(&[1]));
+    assert!(formula.check_model(&[-2, 1]));
+    assert!(!formula.check_model(&[1]));
+    assert!(formula.check_model(&[1, 2]));
+
+    let Ok(formula) = super::decode(b"p cnf 2 2\n1 0\n-2 0\n".to_vec()) else {
+        panic!("the two-clause fixture should decode");
+    };
+    assert!(!formula.check_model(&[1, 2]));
+    assert!(formula.check_model(&[1, -2]));
+}

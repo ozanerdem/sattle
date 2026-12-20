@@ -99,12 +99,23 @@ computes the magnitude as an unsigned integer, so even `i64::MIN` can
 be rejected by the range check. A ghost field proves that the returned
 index is positive without taking space at runtime.
 
-Prove two contracts over decoded inputs in Rattle using AnTT.
+The following contracts apply to decoded inputs.
 
 | Candidate | Required theorem |
 | --- | --- |
-| SAT with M | The model checker accepts exactly the total assignments satisfying F. |
+| SAT with M | The [model checker](tasks/issue-10/WALKTHROUGH.md) accepts exactly the candidates that represent total assignments satisfying F. |
 | UNSAT with a reverse unit propagation (RUP) trace P | If the RUP checker accepts P against F, no model satisfies F. |
+
+A model candidate is a list of signed variable indices. The sign gives
+the Boolean value, and every declared variable must occur with exactly
+one sign. Order and repetitions of the same sign are allowed. Zero,
+out-of-range indices and opposite signs for one variable invalidate
+the candidate. After validating the candidate, the library evaluates
+every original clause. It can run immediately after decoding, borrows
+its inputs and keeps no state across calls or solver restarts. The
+[proof and test evidence](tasks/issue-10/EVIDENCE.md) covers the library.
+The parser and the adapter from its retained clause data are outside the
+theorem.
 
 RUP checks whether a proposed clause follows
 from earlier clauses. For example, to check the learned unit ¬x, assume
@@ -317,7 +328,7 @@ earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) fo
 
 | Deliverable | Depends on | Acceptance evidence |
 | --- | --- | --- |
-| A. Read DIMACS and check models | — | The [parser tests](tasks/issue-9/EVIDENCE.md) cover clauses spanning lines, unused variables, duplicates, a tautology, an empty clause, zero clauses and malformed input. The [CNF evidence](tasks/issue-23/EVIDENCE.md) covers shared semantics and bounded literal conversion. The remaining work is to prove total model checking and test rejection of invalid models. |
+| A. Read DIMACS and check models | — | The [parser tests](tasks/issue-9/EVIDENCE.md) cover retained clauses and malformed input. The [CNF evidence](tasks/issue-23/EVIDENCE.md) covers shared semantics and bounded literal conversion. The [model evidence](tasks/issue-10/EVIDENCE.md) covers the model checker theorem, truth-table agreement and rejection of invalid candidates. |
 | B. Propagate and undo decisions | A | The [B1 tests](tasks/issue-11/EVIDENCE.md) check normalization and exact trail restoration after undo. B2 will compare watched propagation with a full clause scan and check the resulting conflicts and reasons. |
 | C. Learn and certify | B2 for learning, A4 for the RUP proof | Prove the independent RUP checker sound. Reproduce the worked example and a backjump skipping an unrelated decision. Independently check refutations for contradictory units and all four sign combinations of a two-variable clause together. |
 | D. Drive bounded search | A3, C3 | Run both strategies through the same session methods. Compare uninterrupted and sliced runs with identical decisions. Verify rejected requests preserve state and a forced stop yields UNKNOWN. |
