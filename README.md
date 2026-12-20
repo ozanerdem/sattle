@@ -26,7 +26,8 @@ The starter runs with proofs disabled. A separate
 Boolean function with a postcondition to verify. We plan to verify Sattle
 in three stages, beginning with the evidence a user can check.
 
-1. **Certified answers.** Prove the [model](https://github.com/ozanerdem/sattle/issues/10)
+1. **Certified answers.** Both checkers will use the [shared CNF semantics](docs/tasks/issue-23/WALKTHROUGH.md)
+   for decoded formulas and total assignments. Prove the [model](https://github.com/ozanerdem/sattle/issues/10)
    and [refutation](https://github.com/ozanerdem/sattle/issues/24) checkers correct
    for decoded inputs. A [separate process](https://github.com/ozanerdem/sattle/issues/25)
    must validate each candidate against the original formula before the
@@ -318,6 +319,8 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 - **Planned after the first release** — [Preprocessing](https://github.com/ozanerdem/sattle/issues/28) and [inprocessing](https://github.com/ozanerdem/sattle/issues/31).
 - **Implemented** — A pinned Rattle toolchain and
   [starter executable](src/main.rt) that prints `Hello, world!`.
+- **Implemented** — [Shared CNF semantics in AnTT](docs/tasks/issue-23/WALKTHROUGH.md)
+  and a proved conversion from a decoded signed integer to a bounded literal.
 - **Implemented** — [Independent refutation checks for DIMACS fixtures](docs/tasks/issue-13/WALKTHROUGH.md).
   The acceptance script uses pinned DRAT-trim to check additions by reverse
   unit propagation and requires a final empty clause.

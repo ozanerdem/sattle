@@ -60,21 +60,24 @@ In the example, a checker can verify a model with x false and z true
 without replaying the conflict. It still needs a value for y because
 Sattle requires a total assignment. A separate process will check the
 answer against the original input before the host publishes it.
-All three levels are proposals. The starter and the smoke test harness
-skip proofs. Building `//toolchain/smoke:smoke` checks a separate library
+The three levels describe the planned solver guarantees. The starter
+and the smoke test harness skip proofs. Building
+`//toolchain/smoke:smoke` checks a separate library
 whose total function returns its Boolean input. The
 [toolchain walkthrough](tasks/issue-8/WALKTHROUGH.md) shows how to
 exercise that proof and the runtime assertions independently.
 
 ### Level 1 — Check each answer against the original formula
 
-Use AnTT, Rattle’s proof language, to define the shared model. The original formula F
-contains a declared count n and a list of clauses. A literal pairs a
-variable in 1 through n with a sign. Validate the range before conversion,
-including the most negative signed integer. Zero terminates a clause.
-The proposed AnTT representation gives each literal a ghost field that
-proves its index is positive without taking space at runtime. A separate
-contract relates the index to the formula’s upper bound n.
+The [shared AnTT semantics](../cnf/specs/Lib.antt) define a formula F as a
+declared count n and a list of clauses. A literal pairs a variable in
+1 through n with a sign. An assignment gives one Boolean to each declared
+variable, including any that never occur. A clause holds if any literal
+holds. A formula holds if every clause holds. An empty clause is false
+under every assignment, and a formula with zero clauses is true under
+every assignment. F entails a clause when every model of F satisfies it.
+Two formulas over the same declared range are equivalent when they have
+the same models.
 
 The [DIMACS decoder](../dimacs/src/lib.rt) reads one `p cnf n m` header.
 The counts `n` and `m` are decimal integers from zero through
@@ -88,10 +91,13 @@ literal's magnitude against `n`. Every accepted literal becomes a
 positive variable index and a sign. The result retains all clauses and
 literals in input order alongside the original bytes.
 
-A model M assigns exactly one Boolean to every declared variable. A
-clause holds if any literal holds. A formula holds if every clause holds.
-Thus an empty clause fails and an empty conjunction succeeds. F entails
-a clause when every model of F satisfies it.
+The [CNF library’s literal converter](../cnf/src/lib.rt) takes a decoded
+`i64` and a declared count in 0 through `i64::MAX`. Its contract
+requires a successful result exactly when the mathematical magnitude is
+in 1 through n, with the original sign as the polarity. The function
+computes the magnitude as an unsigned integer, so even `i64::MIN` can
+be rejected by the range check. A ghost field proves that the returned
+index is positive without taking space at runtime.
 
 Prove two contracts over decoded inputs in Rattle using AnTT.
 
@@ -298,7 +304,7 @@ earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) fo
 
 | Deliverable | Depends on | Acceptance evidence |
 | --- | --- | --- |
-| A. Read DIMACS and check models | — | The [parser tests](tasks/issue-9/EVIDENCE.md) cover clauses spanning lines, unused variables, duplicates, a tautology, an empty clause, zero clauses and malformed input. The remaining work is to define shared CNF semantics and prove bounded literal conversion, then prove total model checking and test rejection of invalid models. |
+| A. Read DIMACS and check models | — | The [parser tests](tasks/issue-9/EVIDENCE.md) cover clauses spanning lines, unused variables, duplicates, a tautology, an empty clause, zero clauses and malformed input. The [CNF evidence](tasks/issue-23/EVIDENCE.md) covers shared semantics and bounded literal conversion. The remaining work is to prove total model checking and test rejection of invalid models. |
 | B. Propagate and undo decisions | A | Compare watched propagation with a full clause scan on small formulas. Check conflicts, reasons and restoration after undo. |
 | C. Learn and certify | B2 for learning, A4 for the RUP proof | Prove the independent RUP checker sound. Reproduce the worked example and a backjump skipping an unrelated decision. Independently check refutations for contradictory units and all four sign combinations of a two-variable clause together. |
 | D. Drive bounded search | A3, C3 | Run both strategies through the same session methods. Compare uninterrupted and sliced runs with identical decisions. Verify rejected requests preserve state and a forced stop yields UNKNOWN. |

@@ -1,0 +1,42 @@
+from Rattle.cnf.specs use
+  Assignment, Clause, Formula, Literal, SatisfiesClause, SatisfiesFormula, Variable
+from native.Bool use eqb
+from std.Bool use false, true
+from std.List use eq-or-mem_of_mem-cons, mem-cons_self, not-mem-nil, ◌∷◌, []
+from std.Logic use ∥∥₁_prop
+use std.Logic.Or as Or
+from std.Path use refl, subst, sym, ◌≡◌
+
+abbrev first : Variable 2
+first = record { index = 1; in_range = (omega, omega) }
+
+abbrev unused : Variable 2
+unused = record { index = 2; in_range = (omega, omega) }
+
+abbrev unit_literal : Literal 2
+unit_literal = record { variable = first; negative = false }
+
+abbrev unit_clause : Clause 2
+unit_clause = unit_literal ∷ []
+
+abbrev declares_two : Formula
+declares_two = record { variable_count = 2; clauses = unit_clause ∷ [] }
+
+abbrev both_true : Assignment declares_two.variable_count
+both_true variable = true
+
+abbrev only_first_true : Assignment declares_two.variable_count
+only_first_true variable = eqb variable.index 1
+
+model : (assignment : Assignment 2) → assignment first ≡ true → SatisfiesFormula declares_two assignment
+model assignment makes_first_true clause member =
+  let witness : SatisfiesClause assignment unit_clause = ∣ (unit_literal, mem-cons_self, makes_first_true) ∣₁ in
+  Or.elim ∥∥₁_prop (eq-or-mem_of_mem-cons member)
+    (λ same. subst (SatisfiesClause assignment) (sym same) witness)
+    (λ rest. absurd (not-mem-nil rest))
+
+-- Both assignments satisfy the formula. They give different values to variable 2.
+pub unused_variable :
+  SatisfiesFormula declares_two both_true × SatisfiesFormula declares_two only_first_true ×
+  (both_true unused ≡ true) × (only_first_true unused ≡ false)
+unused_variable = (model both_true refl, model only_first_true refl, refl, refl)
