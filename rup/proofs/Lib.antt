@@ -1,0 +1,124 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Logic
+pub mod Encoding
+pub mod Examples
+
+use Rattle.rup.crate.needs as needs
+from Rattle.rup.crate.proofs.Encoding use refutes_cnf
+from Prim.Native.Nat use suc, ◌+◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_drop
+from Rattle.rup.crate.proofs.Logic use
+  assume_new, database_head, database_tail, extend_replay, lookup_head, lookup_tail, obtained,
+  prefix_step, propagate_unit, weaken
+from Rattle.rup.specs use Deduces, Entails, Holds, HoldsAll, HoldsBoth, Lookup, Model, Refutes
+from native.List use get_elem?, take, drop
+from std.Logic use inl, inr
+from std.Bool use not
+from std.List use [], ◌∷◌, ◌++◌
+from std.Option use some
+from std.Path use ap, subst, sym, ◌≡◌, ◌∙◌
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub check {𝓁} : needs.check-needs {𝓁}
+check = record {
+  returns = λ known accepts.
+    refutes_cnf known.args.variable_count known.args.formula.now (known.replay.ensures.value accepts);
+}
+
+pub lookup-returns-then-fact-index {𝓁} : needs.lookup-returns-then-fact-index-goal {𝓁}
+lookup-returns-then-fact-index known =
+  let fact = known.in-Some.field-0.0.now in
+  let rest = known.in-Some.field-0.1.now in
+  let shape = obtained known.in-Some.field-0 known.in-Some.is known.split_first-fact.ensures.value in
+  let hit = subst (λ index. Lookup (fact ∷ rest) index (some fact.1))
+    known.if-fact-index.is (lookup_head fact rest) in
+  subst (λ facts. Lookup facts known.args.index (some fact.1)) (sym shape) hit
+
+pub lookup-returns {𝓁} : needs.lookup-returns-goal {𝓁}
+lookup-returns known =
+  let fact = known.in-Some.field-0.0.now in
+  let rest = known.in-Some.field-0.1.now in
+  let shape = obtained known.in-Some.field-0 known.in-Some.is known.split_first-fact.ensures.value in
+  subst (λ facts. Lookup facts known.args.index known.lookup.result) (sym shape)
+    (lookup_tail fact rest known.args.index known.lookup.result known.if-fact-index.is known.lookup.ensures.value)
+
+pub scan-returns {𝓁} : needs.scan-returns-goal {𝓁}
+scan-returns known =
+  let head = known.in-Some.field-0.0.now in
+  let tail = known.in-Some.field-0.1.now in
+  let facts = known.args.facts.now in
+  let database = known.args.database.now in
+  let shape = obtained known.in-Some.field-0 known.in-Some.is known.split_first-clause.ensures.value in
+  let holds_db = λ (model : Model). subst (λ clauses. HoldsAll clauses model) shape in
+  elim known.match-inspect.branch [
+    inl path ↦ subst (Deduces facts (HoldsAll database)) (sym path.value-is)
+      (weaken facts (HoldsAll tail) (HoldsAll database) path.scan.result
+        (λ model holds. database_tail head tail model (holds_db model holds)) path.scan.ensures.value)
+  | inr path ↦ subst (Deduces facts (HoldsAll database)) (sym path.value-is)
+      (weaken facts (Holds head.now) (HoldsAll database) known.inspect.result
+        (λ model holds. database_head head tail model (holds_db model holds)) known.inspect.ensures.value)
+  ]
+
+pub replay-returns {𝓁} : needs.replay-returns-goal {𝓁}
+replay-returns known accepts =
+  let formula = known.args.formula.now in
+  let trace = known.args.trace.now in
+  let index = known.args.index in
+  let clause = known.in-Some-split_first.field-0.0.now in
+  let split = obtained known.in-Some.field-0 known.in-Some.is known.split_at_checked-earlier.ensures.value in
+  let rest = obtained known.in-Some-split_first.field-0 known.in-Some-split_first.is
+    known.split_first-clause.ensures.value in
+  let at_clause : get_elem? trace index ≡ some clause =
+    sym (at_drop trace index) ∙ ap (λ remaining. get_elem? remaining 0) (sym split.1 ∙ rest) in
+  let advanced : index + 1 ≡ suc index = omega in
+  let step = ap (λ next. take next trace) advanced ∙ prefix_step trace index clause at_clause in
+  let prior = take index trace in
+  let ended = subst (Refutes formula) step (known.replay.ensures.value accepts) in
+  let accepted = known.check_addition.ensures.value (grind only (known.in-Ok.is, known.if-check_addition-eq.is)) in
+  let new_facts = subst (λ facts. Entails formula known.in-Some.field-0.0.now facts clause.now)
+    known.new.ensures.value accepted in
+  extend_replay formula prior clause
+    (subst (λ earlier. Entails formula earlier [] clause.now) split.0 new_facts) ended
+
+pub propagate-returns-in-Unit {𝓁} : needs.propagate-returns-in-Unit-goal {𝓁}
+propagate-returns-in-Unit known accepts =
+  let formula = known.args.formula.now in
+  let earlier = known.args.earlier.now in
+  let facts = known.args.facts in
+  let literal = known.in-Unit.field-0 in
+  let inspected = subst (λ current. Deduces current (HoldsBoth formula earlier) known.scan_both-step.result)
+    known.as_slice.ensures.value known.scan_both-step.ensures.value in
+  let forced = subst (Deduces facts (HoldsBoth formula earlier)) known.in-Unit.is inspected in
+  let pushed : known.borrow-try_push.new ≡ facts ++ [ (known.index.result, not known.is_negative.result) ] =
+    elim known.try_push.ensures.value [
+      inl success ↦ success.1
+    | inr failure ↦ absurd (grind only (known.in-Ok.is, failure.0))
+    ] in
+  let assigned = pushed ∙
+    ap (λ index. facts ++ [ (index, not known.is_negative.result) ]) known.index.ensures.value ∙
+    ap (λ sign. facts ++ [ (literal.index, not sign) ]) known.is_negative.ensures.value in
+  propagate_unit formula earlier facts literal forced
+    (subst (λ current. Entails formula earlier current []) assigned (known.propagate.ensures.value accepts))
+
+pub check_addition-returns-in-None {𝓁} : needs.check_addition-returns-in-None-goal {𝓁}
+check_addition-returns-in-None known accepts =
+  let formula = known.args.formula.now in
+  let earlier = known.args.earlier.now in
+  let facts = known.args.facts in
+  let literal = known.in-Some.field-0.0.now in
+  let rest = known.in-Some.field-0.1.now in
+  let shape = obtained known.in-Some.field-0 known.in-Some.is known.split_first-literal.ensures.value in
+  let pushed : known.borrow-try_push.new ≡ facts ++ [ (known.index-index.result, known.is_negative-negative.result) ] =
+    elim known.try_push.ensures.value [
+      inl success ↦ success.1
+    | inr failure ↦ absurd (grind only (known.in-Ok.is, failure.0))
+    ] in
+  let assumed = pushed ∙
+    ap (λ index. facts ++ [ (index, known.is_negative-negative.result) ]) known.index-index.ensures.value ∙
+    ap (λ sign. facts ++ [ (literal.index, sign) ]) known.is_negative-negative.ensures.value in
+  let tail = subst (λ current. Entails formula earlier current rest) assumed
+    (known.check_addition-in-None.ensures.value accepts) in
+  subst (Entails formula earlier facts) (sym shape) (assume_new formula earlier facts literal rest tail)

@@ -1,0 +1,24 @@
+from Prim.Native.Nat use ℕ, ◌-◌
+from Rattle.rup.specs use Binding, Clause, Database
+from RattleOwnership.References use RefValue
+from native.List use length
+from std.List use List
+
+abbrev pub lookup-size : RefValue (List Binding) → ℕ → ℕ
+lookup-size facts _ = length facts.now
+
+abbrev pub inspect-size : RefValue Clause → RefValue (List Binding) → ℕ
+inspect-size clause _ = length clause.now
+
+abbrev pub scan-size : RefValue Database → RefValue (List Binding) → ℕ
+scan-size database _ = length database.now
+
+abbrev pub propagate-size : RefValue Database → RefValue Database → List Binding → ℕ → ℕ
+propagate-size _ _ _ remaining = remaining
+
+abbrev pub check_addition-size :
+  RefValue Database → RefValue Database → RefValue Clause → List Binding → ℕ → ℕ
+check_addition-size _ _ clause _ _ = length clause.now
+
+abbrev pub replay-size : ℕ → RefValue Database → RefValue Database → ℕ → ℕ
+replay-size _ _ trace index = length trace.now - index

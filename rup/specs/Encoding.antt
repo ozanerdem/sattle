@@ -1,0 +1,35 @@
+from Prim.Native.Nat use ℕ
+use Rattle.cnf.specs as cnf
+from Rattle.cnf.types use BoundedLiteral
+from RattleOwnership.References use RefValue
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+abbrev pub Clause : Type 0
+Clause = List BoundedLiteral
+
+abbrev pub Database : Type 0
+Database = List (RefValue Clause)
+
+-- A runtime clause has the same literal indices and signs as its CNF model.
+abbrev pub RepresentsClause : {count : ℕ} → Clause → cnf.Clause count → Type 0
+RepresentsClause [] [] = Unit
+RepresentsClause [] (_ ∷ _) = ⊥
+RepresentsClause (_ ∷ _) [] = ⊥
+RepresentsClause (raw ∷ raws) (literal ∷ literals) =
+  (raw.index ≡ literal.variable.index) × (raw.negative ≡ literal.negative) ×
+  RepresentsClause raws literals
+
+abbrev pub RepresentsClauses : {count : ℕ} →
+  Database → (clauses : List (cnf.Clause count)) → Type 0
+RepresentsClauses [] [] = Unit
+RepresentsClauses [] (_ ∷ _) = ⊥
+RepresentsClauses (_ ∷ _) [] = ⊥
+RepresentsClauses (raw ∷ raws) (clause ∷ clauses) =
+  RepresentsClause raw.now clause × RepresentsClauses raws clauses
+
+abbrev pub RefutesCnf : (count : ℕ) → Database → Type 0
+RefutesCnf count runtime =
+  (formula : cnf.Formula) → (same_count : formula.variable_count ≡ count) →
+    RepresentsClauses runtime formula.clauses →
+    (model : cnf.Assignment formula.variable_count) → ¬ cnf.SatisfiesFormula formula model
