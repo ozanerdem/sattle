@@ -53,9 +53,31 @@ python3 scripts/check_refutation.py --drat-trim "$DRAT_TRIM" \
 - The [hosted workflow's Rust compatibility check](../../../.github/workflows/readme.yml)
   also passed locally. Compiling and running the example after removing
   its dialect marker printed `Strategy examples passed`.
-- `bazel run //examples/strategies:strategies` exited 127 because Bazel
-  was unavailable. The pinned Rattle compiler also requires a
-  bootstrapped x86-64 Linux host with AVX2.
+
+## Docker verification against updated main
+
+Sattle commit [`6def16964a269d7046ad08d953c6d228eba35011`](https://github.com/ozanerdem/sattle/commit/6def16964a269d7046ad08d953c6d228eba35011)
+includes the Docker workflow from `main` at
+[`de96a3690479c4ba061c1a141d1ff0178606f55a`](https://github.com/ozanerdem/sattle/commit/de96a3690479c4ba061c1a141d1ff0178606f55a).
+The checks ran in Ubuntu 24.04 on `linux/amd64` using the
+[Lima and Rosetta setup](../issue-8/WALKTHROUGH.md#start-docker-on-macos).
+The [read-only volume](../issue-8/WALKTHROUGH.md#reuse-the-compiler-across-worktrees)
+supplied the compiler from Rattle revision `3237c1496bb7566637d2bacf51c67d8c984d4e56`.
+Its SHA-256 was `f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0`.
+Bazelisk 1.29.0 ran Bazel 9.3.1.
+
+| Command in the container | Observed result |
+| --- | --- |
+| `bazel run --jobs=1 //examples/strategies:strategies` | Exit 0, `Strategy examples passed` |
+| `bazel run --jobs=1 //:sattle` | Exit 0, `Hello, world!` |
+| `DRAT_TRIM=/tmp/drat-trim-pr35/drat-trim python3 -B -m unittest discover -s scripts -v` | Exit 0, all eight tests passed with DRAT-trim rebuilt at the pinned revision |
+| `python3 scripts/check_readme.py` | Exit 0 |
+| `git diff --check de96a3690479c4ba061c1a141d1ff0178606f55a HEAD` | Exit 0 |
+
+GCC emitted an implicit declaration warning for `getc_unlocked` in
+the upstream checker. The build exited 0.
+
+## Limits of the external checker results
 
 These results cover the recorded fixtures and the external tool's
 verdicts. Two direct checks with `-I -f -U` also showed why the script
