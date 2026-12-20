@@ -1,0 +1,185 @@
+#![dialect(Rust)]
+
+use std::env;
+use std::ffi::OsString;
+use std::fs::File;
+use std::io::{self, Read};
+
+use cnf::{BoundedLiteral, decode_literal};
+use dimacs::{LoadError, OriginalFormula};
+
+enum Error {
+    Usage,
+    FormulaIo,
+    CandidateIo,
+    MalformedFormula,
+    MalformedCandidate,
+    Rejected,
+    WorkspaceExhausted,
+}
+
+enum Candidate {
+    Model(Vec<i64>),
+    Refutation(Vec<Vec<BoundedLiteral>>),
+}
+
+fn words(line: &[u8]) -> impl Iterator<Item = &[u8]> {
+    line.split(|byte| byte.is_ascii_whitespace())
+        .filter(|word| !word.is_empty())
+}
+
+fn signed_entries<'a>(mut fields: impl Iterator<Item = &'a [u8]>) -> Option<Vec<i64>> {
+    let mut entries = Vec::new();
+    while let Some(field) = fields.next() {
+        if field == b"0" {
+            return if fields.next().is_none() { Some(entries) } else { None };
+        }
+        if field.first() == Some(&b'+') {
+            return None;
+        }
+        let entry = std::str::from_utf8(field).ok()?.parse::<i64>().ok()?;
+        if entry == 0 {
+            return None;
+        }
+        entries.push(entry);
+    }
+    None
+}
+
+fn decode_candidate(bytes: &[u8], variable_count: u64) -> Option<Candidate> {
+    let mut lines = bytes.split(|byte| *byte == b'\n')
+        .filter(|line| words(line).next().is_some());
+    let mut status = words(lines.next()?);
+    if status.next()? != b"s" {
+        return None;
+    }
+    let claim = status.next()?;
+    if status.next().is_some() {
+        return None;
+    }
+
+    match claim {
+        b"SATISFIABLE" => {
+            let mut fields = words(lines.next()?);
+            if fields.next()? != b"v" {
+                return None;
+            }
+            let model = signed_entries(fields)?;
+            if lines.next().is_some() {
+                return None;
+            }
+            Some(Candidate::Model(model))
+        }
+        b"UNSATISFIABLE" => {
+            let mut trace = Vec::new();
+            while let Some(line) = lines.next() {
+                let literals = signed_entries(words(line))?;
+                let clause = literals.iter()
+                    .map(|literal| decode_literal(*literal, variable_count))
+                    .collect::<Option<Vec<BoundedLiteral>>>()?;
+                let is_empty = clause.is_empty();
+                trace.push(clause);
+                if is_empty {
+                    return if lines.next().is_none() {
+                        Some(Candidate::Refutation(trace))
+                    } else {
+                        None
+                    };
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+fn check_refutation(
+    original: &OriginalFormula,
+    trace: &[Vec<BoundedLiteral>],
+) -> Result<bool, Error> {
+    let variable_count = original.variable_count();
+    let mut formula = Vec::new();
+    for clause in original.clauses() {
+        let mut converted = Vec::new();
+        for literal in clause.as_slice() {
+            // DIMACS decoding bounds the index by i64::MAX.
+            let index = literal.variable as i64;
+            let signed = if literal.negative { -index } else { index };
+            converted.push(decode_literal(signed, variable_count).ok_or(Error::MalformedFormula)?);
+        }
+        formula.push(converted);
+    }
+    let formula_views: Vec<&[BoundedLiteral]> =
+        formula.iter().map(|clause| clause.as_slice()).collect();
+    let trace_views: Vec<&[BoundedLiteral]> =
+        trace.iter().map(|clause| clause.as_slice()).collect();
+    rup::check(variable_count, formula_views.as_slice(), trace_views.as_slice())
+        .map_err(|_| Error::WorkspaceExhausted)
+}
+
+fn is_stdin(path: &OsString) -> bool {
+    path.as_os_str().as_encoded_bytes() == b"-"
+}
+
+fn read_formula(path: &OsString) -> Result<OriginalFormula, Error> {
+    let result = if is_stdin(path) {
+        dimacs::load(&mut io::stdin())
+    } else {
+        dimacs::load(&mut File::open(path).map_err(|_| Error::FormulaIo)?)
+    };
+    result.map_err(|error| match error {
+        LoadError::Read(_) => Error::FormulaIo,
+        LoadError::Parse(_) => Error::MalformedFormula,
+    })
+}
+
+fn read_candidate(path: &OsString) -> Result<Vec<u8>, Error> {
+    let mut bytes = Vec::new();
+    let result = if is_stdin(path) {
+        io::stdin().read_to_end(&mut bytes)
+    } else {
+        File::open(path).map_err(|_| Error::CandidateIo)?.read_to_end(&mut bytes)
+    };
+    result.map_err(|_| Error::CandidateIo)?;
+    Ok(bytes)
+}
+
+fn run() -> Result<(), Error> {
+    let mut args = env::args_os().skip(1);
+    let formula_path = args.next().ok_or(Error::Usage)?;
+    let candidate_path = args.next().ok_or(Error::Usage)?;
+    if args.next().is_some() || (is_stdin(&formula_path) && is_stdin(&candidate_path)) {
+        return Err(Error::Usage);
+    }
+    let formula = read_formula(&formula_path)?;
+    let bytes = read_candidate(&candidate_path)?;
+    let candidate = decode_candidate(bytes.as_slice(), formula.variable_count())
+        .ok_or(Error::MalformedCandidate)?;
+
+    let accepted = match candidate {
+        Candidate::Model(model) => formula.check_model(model.as_slice()),
+        Candidate::Refutation(trace) => check_refutation(&formula, trace.as_slice())?,
+    };
+    if accepted {
+        Ok(())
+    } else {
+        Err(Error::Rejected)
+    }
+}
+
+fn main() {
+    let Err(error) = run() else {
+        return;
+    };
+    let (status, message) = match error {
+        Error::Usage => (2, "usage: check FORMULA.cnf CANDIDATE (use - for at most one input)"),
+        Error::FormulaIo => (2, "could not read DIMACS input"),
+        Error::CandidateIo => (2, "could not read candidate"),
+        Error::MalformedFormula => (1, "malformed DIMACS input"),
+        Error::MalformedCandidate => (1, "malformed candidate"),
+        Error::Rejected => (1, "certificate rejected"),
+        Error::WorkspaceExhausted => (2, "refutation checker ran out of workspace"),
+    };
+    eprintln!("{}", message);
+    std::process::exit(status);
+}

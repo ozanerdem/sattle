@@ -32,10 +32,11 @@ in three stages, beginning with the evidence a user can check.
    decoded formula. The [RUP refutation checker](docs/tasks/issue-24/WALKTHROUGH.md)
    has a soundness contract for decoded traces. An accepted trace rules out
    every model of the corresponding formula.
-   A [separate process](https://github.com/ozanerdem/sattle/issues/25)
-   must validate each candidate against the original formula before the
-   host publishes SAT or UNSAT. Parsing, conversion of the retained clauses
-   to signed integers, and I/O remain trusted.
+   The [standalone checker](#check-a-certificate) validates a candidate
+   against the original DIMACS input. The future solver CLI will use its
+   verdict before publishing SAT or UNSAT. The proofs cover decoded inputs.
+   Decoding, conversion, I/O, and supervision of the checker process
+   remain trusted.
 2. **Verified deductions.** Prove that normalization, propagation,
    learning and undo preserve the solver's logical invariants.
 3. **Strategy-independent soundness.** Prove that every completed answer
@@ -275,6 +276,24 @@ Starting with all variables false, only `(x ∨ z)` fails. Seed 1 picks
 `z` on the first flip, giving the model `-1 -2 3`. Exhausting the budget
 without a model means UNKNOWN. A failed walk cannot establish UNSAT.
 
+## Check a certificate
+
+After [bootstrapping Rattle](#use-docker-on-macos), build the checker and
+check its library proofs. The example supplies a model for a formula
+whose only clause requires variable 1 to be true.
+
+```sh
+bazel build --jobs=1 //certificate:verified
+printf 'p cnf 1 1\n1 0\n' > example.cnf
+printf 's SATISFIABLE\nv 1 0\n' > example.cert
+bazel run --jobs=1 //certificate:check -- "$PWD/example.cnf" "$PWD/example.cert"
+```
+
+The checker exits `0` for this model and writes nothing to stdout. Use
+`-` for either input to read it from stdin. The
+[walkthrough](docs/tasks/issue-25/WALKTHROUGH.md) shows the refutation
+format, the exit codes, and which inputs the proofs cover.
+
 ## Build the starter
 
 Use [Docker on macOS](#use-docker-on-macos) to run the pinned Rattle
@@ -340,6 +359,8 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 - **Implemented** — [Total model checking](docs/tasks/issue-10/WALKTHROUGH.md).
   The library checks every original clause and requires a value for every
   declared variable, including variables that occur in no clause.
+- **Implemented** — [Standalone certificate validation](#check-a-certificate)
+  for total models and additions-only RUP refutations.
 - **Implemented** — The [working clause database and reversible assignment trail](docs/tasks/issue-11/WALKTHROUGH.md).
   The database normalizes a copy of the input. The trail can undo one decision
   level at a time and keep root assignments.
@@ -347,8 +368,7 @@ then run `python3 scripts/check_readme.py --write`. Follow the
   in the working solver. Loading and propagating after a decision reach
   unit closure or report a conflicting clause. Undo restores the preceding
   trail and keeps the current watch positions.
-- **Missing** — [Clause learning and proof logging](https://github.com/ozanerdem/sattle/issues/4)
-  and [standalone certificate validation](https://github.com/ozanerdem/sattle/issues/25).
+- **Missing** — [Clause learning and proof logging](https://github.com/ozanerdem/sattle/issues/4).
 - **Missing** — [Session methods and bounded search](https://github.com/ozanerdem/sattle/issues/5),
   the [solver CLI](https://github.com/ozanerdem/sattle/issues/6) and
   [strategy interaction tests](https://github.com/ozanerdem/sattle/issues/7).

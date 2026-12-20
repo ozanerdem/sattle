@@ -1,0 +1,32 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+rattle_binary(
+    name = "check",
+    deps = [
+        "//cnf",
+        "//dimacs",
+        "//rup",
+        "@rattle//library/std",
+    ],
+    proved = False,
+)
+
+# Building the unproved I/O wrapper alone does not schedule the library proofs.
+filegroup(
+    name = "verified",
+    srcs = [
+        ":check",
+        "//cnf",
+        "//rup",
+    ],
+)
+
+sh_test(
+    name = "check_test",
+    size = "small",
+    srcs = ["tests/check_test.sh"],
+    args = ["$(rootpath :check)"],
+    data = [":check"],
+    tags = ["runs_program"],
+)
