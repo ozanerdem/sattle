@@ -29,9 +29,10 @@ in three stages, beginning with the evidence a user can check.
 1. **Certified answers.** The [model checker](docs/tasks/issue-10/WALKTHROUGH.md)
    is proved to accept exactly those candidates that use only declared
    variables, give each a consistent value and satisfy the original
-   decoded formula. A proof for the
-   [refutation checker](https://github.com/ozanerdem/sattle/issues/24)
-   remains planned. A [separate process](https://github.com/ozanerdem/sattle/issues/25)
+   decoded formula. The [RUP refutation checker](docs/tasks/issue-24/WALKTHROUGH.md)
+   has a soundness contract for decoded traces. An accepted trace rules out
+   every model of the corresponding formula.
+   A [separate process](https://github.com/ozanerdem/sattle/issues/25)
    must validate each candidate against the original formula before the
    host publishes SAT or UNSAT. Parsing, conversion of the retained clauses
    to signed integers, and I/O remain trusted.
@@ -327,6 +328,8 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 - **Implemented** — [Independent refutation checks for DIMACS fixtures](docs/tasks/issue-13/WALKTHROUGH.md).
   The acceptance script uses pinned DRAT-trim to check additions by reverse
   unit propagation and requires a final empty clause.
+- **Implemented** — [Rattle refutation checker for decoded RUP traces](docs/tasks/issue-24/WALKTHROUGH.md).
+  Its soundness theorem covers acceptance against the original decoded CNF formula.
 - **Verified in Docker on macOS** — [Bazel proof and runtime test targets](toolchain/smoke/BUILD.bazel)
   for the same Boolean function.
 - **Example only** — [Rattle strategies and a scripted session](examples/strategies/src/main.rt)
@@ -341,7 +344,8 @@ then run `python3 scripts/check_readme.py --write`. Follow the
   The database normalizes a copy of the input. The trail can undo one decision
   level at a time and keep root assignments.
 - **Missing** — [Watched propagation](https://github.com/ozanerdem/sattle/issues/12),
-  [clause learning and checked UNSAT proofs](https://github.com/ozanerdem/sattle/issues/4).
+  [clause learning and proof logging](https://github.com/ozanerdem/sattle/issues/4),
+  and [standalone certificate validation](https://github.com/ozanerdem/sattle/issues/25).
 - **Missing** — [Session methods and bounded search](https://github.com/ozanerdem/sattle/issues/5),
   the [solver CLI](https://github.com/ozanerdem/sattle/issues/6) and
   [strategy interaction tests](https://github.com/ozanerdem/sattle/issues/7).

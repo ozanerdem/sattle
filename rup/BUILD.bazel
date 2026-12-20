@@ -1,0 +1,15 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "rup",
+    deps = ["//cnf", "@rattle//library/alloc"],
+    proved = True,
+    visibility = ["//visibility:public"],
+)
+
+rattle_test(
+    name = "rup_test",
+    size = "small",
+    crate = ":rup",
+    proved = False,
+)

@@ -1,0 +1,77 @@
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+use Rattle.cnf.specs as cnf
+from Rattle.rup.specs use Clause, Database, Falsifies, Holds, HoldsAll, Model, Refutes
+from Rattle.rup.specs.Encoding use RefutesCnf, RepresentsClause, RepresentsClauses
+from native.Bridge use le_prop
+from native.Decide use dec_le, dec_lt
+from std.Bool use Bool, Bool-set, false
+from std.HLevel use ×_prop, ¬_prop, ⊥_prop
+from std.List use List, Mem, [], ◌∷◌, eq-or-mem_of_mem-cons, mem-cons_of_mem, mem-cons_self, not-mem-nil
+from std.Logic use ∥∥₁_elim
+use std.Logic.Or
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from Rattle.rup.crate.proofs.Logic use opposite
+
+abbrev extend_dec : (count : ℕ) → cnf.Assignment count → (index : ℕ) →
+  Dec (0 < index) → Dec (index ≤ count) → Bool
+extend_dec count model index (yes positive) (yes within) =
+  model (record { index = index; in_range = (positive, within) })
+extend_dec count model index (no absent) within = false
+extend_dec count model index (yes positive) (no absent) = false
+
+abbrev extended : (count : ℕ) → cnf.Assignment count → Model
+extended count model index = extend_dec count model index (dec_lt 0 index) (dec_le index count)
+
+value_at_variable : {count : ℕ} (model : cnf.Assignment count) (v : cnf.Variable count) →
+  (positive : Dec (0 < v.index)) (within : Dec (v.index ≤ count)) →
+  extend_dec count model v.index positive within ≡ model v
+value_at_variable model v (no impossible) within = absurd (impossible v.in_range.0)
+value_at_variable model v (yes positive) (no impossible) = absurd (impossible v.in_range.1)
+value_at_variable model v (yes positive) (yes within) =
+  ap (λ bounds. model (record { index = v.index; in_range = bounds }))
+    (×_prop le_prop le_prop (positive, within) v.in_range)
+
+at_variable : {count : ℕ} (model : cnf.Assignment count) (variable : cnf.Variable count) →
+  extended count model variable.index ≡ model variable
+at_variable {count} model v = value_at_variable model v (dec_lt 0 v.index) (dec_le v.index count)
+
+false_on_member : {count : ℕ} (model : cnf.Assignment count) →
+  (raw : Clause) (clause : cnf.Clause count) → RepresentsClause raw clause →
+  Falsifies (extended count model) raw →
+  (literal : cnf.Literal count) → Mem literal clause → model literal.variable ≡ literal.negative
+false_on_member model [] [] same falsifies literal member = absurd (not-mem-nil member)
+false_on_member model [] (l ∷ ls) same falsifies literal member = absurd same
+false_on_member model (r ∷ rs) [] same falsifies literal member = absurd same
+false_on_member {count} model (r ∷ rs) (l ∷ ls) same falsifies literal member =
+  Or.elim (Bool-set (model literal.variable) literal.negative) (eq-or-mem_of_mem-cons member)
+    (λ head. subst (λ item. model item.variable ≡ item.negative) (sym head)
+      (sym (at_variable model l.variable) ∙ sym (ap (extended count model) same.0) ∙ falsifies.0 ∙ same.1))
+    (false_on_member model rs ls same.2 falsifies.1 literal)
+
+holds_clause : {count : ℕ} (model : cnf.Assignment count) →
+  (raw : Clause) (clause : cnf.Clause count) → RepresentsClause raw clause →
+  cnf.SatisfiesClause model clause → Holds raw (extended count model)
+holds_clause model raw clause same satisfies falsifies =
+  ∥∥₁_elim satisfies ⊥_prop λ witness.
+    opposite witness.0.negative (sym witness.2 ∙
+      false_on_member model raw clause same falsifies witness.0 witness.1)
+
+holds_database : {count : ℕ} (model : cnf.Assignment count) →
+  (raw : Database) (clauses : List (cnf.Clause count)) → RepresentsClauses raw clauses →
+  ((clause : cnf.Clause count) → Mem clause clauses → cnf.SatisfiesClause model clause) →
+  HoldsAll raw (extended count model)
+holds_database model [] [] same holds clause member = absurd (not-mem-nil member)
+holds_database model [] (c ∷ cs) same holds clause member = absurd same
+holds_database model (r ∷ rs) [] same holds clause member = absurd same
+holds_database {count} model (r ∷ rs) (c ∷ cs) same holds clause member =
+  Or.elim ¬_prop (eq-or-mem_of_mem-cons member)
+    (λ head. subst (λ item. Holds item.now (extended count model)) (sym head)
+      (holds_clause model r.now c same.0 (holds c mem-cons_self)))
+    (holds_database model rs cs same.1 (λ item later. holds item (mem-cons_of_mem c later)) clause)
+
+pub refutes_cnf : (count : ℕ) (runtime : Database) →
+  Refutes runtime [] → RefutesCnf count runtime
+refutes_cnf count runtime refutes formula same_count same model satisfies =
+  refutes (extended formula.variable_count model)
+    (holds_database model runtime formula.clauses same satisfies)
+    (λ _ missing. absurd (not-mem-nil missing))

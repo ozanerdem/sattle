@@ -73,4 +73,10 @@ the proof build and all three test targets above passed again.
 `bazel test --jobs=1 //working:working_test --test_output=all` also
 passed with the working clause database using the combined DIMACS library.
 
+At closeout, the model checker and DIMACS sources matched the tested
+revision after incorporating the RUP checker from `main` at
+`a5b49ae4a2dca36fd3cd6ef39710835c4d4d6e21`. The README check, all
+nine Python tests with the pinned external checker, and the whitespace
+check passed on that combined revision.
+
 README updated — Verification roadmap and Current status describe the total model checker. The CNF proof build and DIMACS integration fixtures verify the stated scope.

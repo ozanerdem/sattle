@@ -1,0 +1,70 @@
+use Rattle.cnf.specs as cnf
+from Rattle.rup.crate.proofs.Logic use opposite
+from Rattle.rup.specs use Database
+from Rattle.rup.specs.Encoding use RepresentsClauses
+from std.Bool use Bool, false, true
+from std.HLevel use ⊥_prop
+from std.List use [], ◌∷◌, eq-or-mem_of_mem-cons, mem-cons_of_mem, mem-cons_self, not-mem-nil
+from std.Logic use ∥∥₁_elim
+use std.Logic.Or
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+
+abbrev first : cnf.Variable 2
+first = record { index = 1; in_range = (omega, omega) }
+
+abbrev second : cnf.Variable 2
+second = record { index = 2; in_range = (omega, omega) }
+
+abbrev literal : cnf.Variable 2 → Bool → cnf.Literal 2
+literal variable negative = record { variable = variable; negative = negative }
+
+abbrev clause : Bool → Bool → cnf.Clause 2
+clause first_sign second_sign = literal first first_sign ∷ literal second second_sign ∷ []
+
+-- The four clauses in docs/tasks/issue-13/fixtures/four-binary.cnf.
+abbrev pub four_binary : cnf.Formula
+four_binary = record {
+  variable_count = 2;
+  clauses = clause false false ∷ clause false true ∷ clause true false ∷ clause true true ∷ [];
+}
+
+both_false : (model : cnf.Assignment 2) (left_sign right_sign : Bool) →
+  model first ≡ left_sign → model second ≡ right_sign →
+  ¬ cnf.SatisfiesClause model (clause left_sign right_sign)
+both_false model left_sign right_sign left_false right_false holds =
+  ∥∥₁_elim holds ⊥_prop λ witness.
+    Or.elim ⊥_prop (eq-or-mem_of_mem-cons witness.1)
+      (λ same. opposite left_sign
+        (sym (subst (cnf.SatisfiesLiteral model) same witness.2) ∙ left_false))
+      (λ tail. Or.elim ⊥_prop (eq-or-mem_of_mem-cons tail)
+        (λ same. opposite right_sign
+          (sym (subst (cnf.SatisfiesLiteral model) same witness.2) ∙ right_false))
+        not-mem-nil)
+
+falsifies_a_clause : (model : cnf.Assignment 2) (left right : Bool) →
+  model first ≡ left → model second ≡ right → ¬ cnf.SatisfiesFormula four_binary model
+falsifies_a_clause model false false left right holds =
+  both_false model false false left right (holds (clause false false) mem-cons_self)
+falsifies_a_clause model false true left right holds =
+  both_false model false true left right
+    (holds (clause false true) (mem-cons_of_mem (clause false false) mem-cons_self))
+falsifies_a_clause model true false left right holds =
+  both_false model true false left right
+    (holds (clause true false) (mem-cons_of_mem (clause false false)
+      (mem-cons_of_mem (clause false true) mem-cons_self)))
+falsifies_a_clause model true true left right holds =
+  both_false model true true left right
+    (holds (clause true true) (mem-cons_of_mem (clause false false)
+      (mem-cons_of_mem (clause false true) (mem-cons_of_mem (clause true false) mem-cons_self))))
+
+abbrev HasModel : (formula : cnf.Formula) → Type 0
+HasModel formula = ∥ ((model : cnf.Assignment formula.variable_count) × cnf.SatisfiesFormula formula model) ∥₁
+
+-- A claim that acceptance guarantees a model is false on this encoded fixture.
+pub rejects_model_claim : (runtime : Database) →
+  RepresentsClauses runtime four_binary.clauses →
+  ((formula : cnf.Formula) → formula.variable_count ≡ 2 →
+    RepresentsClauses runtime formula.clauses → HasModel formula) → ⊥
+rejects_model_claim runtime represented claim =
+  ∥∥₁_elim (claim four_binary refl represented) ⊥_prop λ witness.
+    falsifies_a_clause witness.0 (witness.0 first) (witness.0 second) refl refl witness.1
