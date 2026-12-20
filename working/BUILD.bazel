@@ -1,0 +1,17 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "working",
+    deps = [
+        "//dimacs",
+        "@rattle//library/std",
+    ],
+    proved = False,
+)
+
+rattle_test(
+    name = "working_test",
+    size = "small",
+    crate = ":working",
+    proved = False,
+)
