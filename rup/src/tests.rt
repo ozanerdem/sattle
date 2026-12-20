@@ -48,3 +48,19 @@ fn handles_repeated_literals_and_conflicting_assumptions() {
     assert!(verdict(2, &[&[2], &[-2]], &[&[1, 1, -1], &[]]));
     assert!(!verdict(2, &[&[2, -2]], &[&[]]));
 }
+
+#[test]
+fn checks_a_single_clause_against_the_preceding_database() {
+    // Deriving 1 opens a unit-propagation contradiction in this database.
+    // Before that addition, assuming -3 merely leaves 4 true.
+    let encoded = decode_clauses(4, &[&[1, 2], &[1, -2], &[-1, 2], &[-1, -2], &[3, 4], &[1]]);
+    let clauses: Vec<&[BoundedLiteral]> = encoded.iter().map(|clause| clause.as_slice()).collect();
+    let candidate = [decode_literal(3, 4).unwrap()];
+    let accepts = |preceding| match super::check_clause(4, preceding, &candidate) {
+        Ok(verdict) => verdict,
+        Err(_) => panic!("test fixture exhausted its workspace"),
+    };
+    assert!(!accepts(&clauses[..5]));
+    assert!(matches!(super::check_clause(4, &clauses[..5], clauses[5]), Ok(true)));
+    assert!(accepts(clauses.as_slice()));
+}

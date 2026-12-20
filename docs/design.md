@@ -141,6 +141,12 @@ The library reports a failed allocation for partial assignments.
 The [verification evidence](tasks/issue-24/EVIDENCE.md) records the
 proof boundary and comparison with the external checker.
 
+The same scan checks one proposed clause against the decoded working
+database before insertion. Acceptance entails that every model of the
+preceding clauses satisfies the candidate. This check uses fresh
+assumptions and keeps no state across calls. The working solver supplies
+the normalized input clauses and any already accepted additions.
+
 The [standalone checker](tasks/issue-25/WALKTHROUGH.md) reads the original
 DIMACS stream and a complete candidate separately from search. The claim
 at the start of the candidate selects the model or refutation checker.
@@ -305,13 +311,33 @@ clause deletion remain separate future work.
   beyond the retained prefix, undo moves it to the end of that prefix.
   Watch positions survive undo. The preceding level had reached closure
   before the decision, and undo only changes literals from assigned to
-  unassigned. The working database keeps clause IDs stable. The planned
-  learning step retains all learned clauses initially.
-- For a non-root conflict, resolve backwards through reasons to the first
-  unique implication point (first UIP). The learned clause has one
-  current-level literal. Jump to the highest level among the other
-  literals, or zero for a unit, then assert the remaining literal.
-  A root conflict ends the refutation.
+  unassigned. The working database keeps clause IDs stable and retains
+  learned clauses and their watches across undo.
+
+### Learn from a conflict above root
+
+Call `Propagator::learn_from_conflict` after propagation reports a conflict
+above root. Start from the falsified clause and resolve with the reason
+for the latest current-level assignment in the clause. Stop as soon as
+one current-level literal remains. It negates the trail assignment at
+the first unique implication point (first UIP). Check the clause by RUP
+against the preceding database.
+A missing conflict, root conflict, rejected candidate or reported
+checker error leaves the working state intact.
+
+Undo to the highest level among the other literals, or to zero for a
+unit. The current-level literal becomes free and all the other literals
+are still false. Append the learned clause without changing existing
+clause IDs. For a non-unit clause, watch the free literal and one literal
+at the jump level. If the solver later undoes that level, both initial
+watched literals become free. Assign the free literal with the learned
+clause as its reason and return the clause ID. The caller then drains
+pending propagation, which can report a new conflict.
+
+The [working-engine tests](tasks/issue-14/EVIDENCE.md) check entailment,
+the jump and the assertion separately. The general resolution proof
+and the mutable invariants belong to Level 2. The planned root
+refutation step will emit a final empty clause.
 
 ## Evidence for a result
 
@@ -329,8 +355,8 @@ against its original DIMACS input with pinned DRAT-trim in forward,
 RUP-only mode. The suite includes a trace that passes the broader DRAT
 check and fails RUP. Checking one trace establishes a result for that
 input. The [Rattle soundness proof](tasks/issue-24/WALKTHROUGH.md)
-covers decoded formulas and traces. The standalone check against the
-original input bytes remains planned.
+covers decoded formulas and traces. The planned solver integration will
+send its complete trace and original input to the standalone checker.
 
 **UNKNOWN** makes no satisfiability claim. Malformed input, failed output
 and failed validation are errors. Never reinterpret any of these as UNSAT.
@@ -345,7 +371,7 @@ earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) fo
 | --- | --- | --- |
 | A. Read DIMACS and check models | — | The [parser tests](tasks/issue-9/EVIDENCE.md) cover retained clauses and malformed input. The [CNF evidence](tasks/issue-23/EVIDENCE.md) covers shared semantics and bounded literal conversion. The [model evidence](tasks/issue-10/EVIDENCE.md) covers the model checker theorem, truth-table agreement and rejection of invalid candidates. |
 | B. Propagate and undo decisions | A | The [B1 tests](tasks/issue-11/EVIDENCE.md) check normalization and exact trail restoration after undo. The [B2 tests](tasks/issue-12/EVIDENCE.md) compare watched propagation with a full clause scan and check model preservation, conflicts, and reasons. |
-| C. Learn and certify | B2 for learning, A4 for the RUP proof | Prove the independent RUP checker sound. Reproduce the worked example and a backjump skipping an unrelated decision. Independently check refutations for contradictory units and all four sign combinations of a two-variable clause together. |
+| C. Learn and certify | B2 for learning, A4 for the RUP proof | The [checker proof](tasks/issue-24/EVIDENCE.md) establishes soundness for decoded RUP refutations. The [learning tests](tasks/issue-14/EVIDENCE.md) cover the worked example and a jump over an unrelated decision. Root refutation logging still needs fixtures for contradictory units and all four binary sign combinations. |
 | D. Drive bounded search | A3, C3 | Run both strategies through the same session methods. Compare uninterrupted and sliced runs with identical decisions. Verify rejected requests preserve state and a forced stop yields UNKNOWN. |
 | E. Expose the solver CLI | D, standalone checker | Run SAT, UNSAT, stopped and malformed fixtures end to end. Check models and proofs outside the solver and document invocation and exit codes in the README. |
 | F. Exercise strategy interactions | D, standalone checker | Enumerate all subsets of the eight nonempty, non-tautological clauses over two variables without repeated variables. Compare completed runs to truth tables and replay seeded sequences including invalid requests. |

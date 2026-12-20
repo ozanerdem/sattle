@@ -373,3 +373,212 @@ fn agrees_with_a_full_scan_and_preserves_models_under_decision_trails() {
     assert_propagation(&state, 0, &result);
     check_decisions(&mut state, 4);
 }
+
+fn assert_learning_preserves_models(
+    original: &dimacs::OriginalFormula,
+    state: &Propagator,
+    id: ClauseId,
+) {
+    let database = state.trail().database();
+    let learned = &database.clauses()[id..id + 1];
+    for model in 0..(1 << original.variable_count()) {
+        let original_holds = satisfied(original.clauses(), model);
+        if original_holds {
+            assert!(satisfied(learned, model));
+        }
+        assert_eq!(satisfied(database.clauses(), model), original_holds);
+    }
+}
+
+#[test]
+fn learns_a_root_unit_and_both_first_decisions_reach_a_model() {
+    let bytes = b"p cnf 3 3\n-1 2 0\n-1 -2 0\n1 3 0\n";
+    let original = dimacs::decode(bytes.to_vec()).unwrap();
+    let (mut positive, _) = load(bytes);
+    positive.decide(lit(1, false)).unwrap();
+    assert_eq!(positive.learn_from_conflict(), Err(LearnError::NoConflict));
+    assert_eq!(positive.trail().entries(), &[entry(1, 1, None)]);
+    assert_eq!(positive.trail().cursor(), 0);
+    assert_eq!(positive.trail().database().clauses().len(), 3);
+
+    assert_eq!(positive.propagate().conflict, Some(1));
+    assert_eq!(check_learned_clause(positive.trail().database(), &[lit(2, false)]),
+        Err(LearnError::RejectedClause));
+    let id = positive.learn_from_conflict().unwrap();
+    assert_eq!(id, 3);
+    assert_eq!(positive.trail().database().clause(id).unwrap(), &[lit(1, true)]);
+    assert_learning_preserves_models(&original, &positive, id);
+    assert!(positive.trail().level_starts().is_empty());
+    let asserted = positive.trail().next_pending().unwrap();
+    assert_eq!(asserted.literal, lit(1, true));
+    assert_eq!(asserted.reason, Some(id));
+    assert!(positive.trail().assignment(3).is_none());
+    let result = positive.propagate();
+    assert_eq!(result.conflict, None);
+    assert_propagation(&positive, 1, &result);
+    assert_eq!(positive.trail().assignment(3), Some(&entry(3, 0, Some(2))));
+    assert!(positive.trail().assignment(2).is_none());
+
+    let (mut negative, _) = load(bytes);
+    negative.decide(lit(1, true)).unwrap();
+    assert_eq!(negative.propagate().conflict, None);
+    assert_eq!(negative.trail().database().clauses().len(), 3);
+    for state in [&mut positive, &mut negative] {
+        state.decide(lit(2, false)).unwrap();
+        assert_eq!(state.propagate().conflict, None);
+        let model: Vec<i64> = state.trail().entries().iter()
+            .map(|entry| signed_literal(&entry.literal)).collect();
+        assert!(original.check_model(model.as_slice()));
+    }
+}
+
+#[test]
+fn jumps_over_an_unrelated_level_and_uses_the_learned_watches_after_undo() {
+    let bytes = b"p cnf 5 3\n-3 4 0\n-1 -3 -4 0\n3 5 0\n";
+    let original = dimacs::decode(bytes.to_vec()).unwrap();
+    let (mut state, _) = load(bytes);
+    for variable in [1, 2] {
+        state.decide(lit(variable, false)).unwrap();
+        assert_eq!(state.propagate().conflict, None);
+    }
+    state.decide(lit(3, false)).unwrap();
+    assert_eq!(state.propagate().conflict, Some(1));
+    assert_eq!(state.trail().level_starts().len(), 3);
+    let (candidate, jump_level) = state.trail().first_uip(1);
+    assert_eq!(candidate.as_slice(), &[lit(3, true), lit(1, true)]);
+    let conflict_level_literals = candidate.iter()
+        .filter(|literal| state.trail().assignment(literal.variable).unwrap().level == 3)
+        .count();
+    assert_eq!(conflict_level_literals, 1);
+    assert_eq!(jump_level, 1);
+
+    let id = state.learn_from_conflict().unwrap();
+    assert_learning_preserves_models(&original, &state, id);
+    assert_eq!(state.trail().database().clause(id).unwrap(), candidate.as_slice());
+    assert_eq!(state.trail().level_starts(), &[0]);
+    assert_eq!(state.trail().entries(), &[
+        entry(1, 1, None),
+        TrailEntry { literal: lit(3, true), level: 1, reason: Some(id) },
+    ]);
+    assert_eq!(state.trail().cursor(), 1);
+    assert_eq!(state.watch_positions[id], [0, 1]);
+    assert!(state.watch_lists.get(&-3).unwrap().iter()
+        .any(|watch| watch.clause == id && watch.slot == 0));
+    assert!(state.watch_lists.get(&-1).unwrap().iter()
+        .any(|watch| watch.clause == id && watch.slot == 1));
+    let result = state.propagate();
+    assert_eq!(result.conflict, None);
+    assert_propagation(&state, 2, &result);
+    assert_eq!(state.trail().assignment(5), Some(&entry(5, 1, Some(2))));
+
+    state.undo_level().unwrap();
+    assert!(state.trail().entries().is_empty());
+    assert_eq!(state.trail().database().clause(id).unwrap(), candidate.as_slice());
+    state.decide(lit(3, false)).unwrap();
+    let result = state.propagate();
+    assert_eq!(result.conflict, None);
+    assert_propagation(&state, 1, &result);
+    let implied = state.trail().assignment(1).unwrap();
+    assert_eq!(implied.literal, lit(1, true));
+    assert_eq!(implied.reason, Some(id));
+}
+
+#[test]
+fn resolves_multiple_reasons_and_stops_at_an_implied_uip() {
+    let bytes = b"p cnf 5 5\n-1 2 0\n-2 3 0\n-2 4 0\n-3 -4 5 0\n-3 -4 -5 0\n";
+    let original = dimacs::decode(bytes.to_vec()).unwrap();
+    let (mut state, _) = load(bytes);
+    state.decide(lit(1, false)).unwrap();
+    assert!(state.propagate().conflict.is_some());
+    let id = state.learn_from_conflict().unwrap();
+    assert_eq!(state.trail().database().clause(id).unwrap(), &[lit(2, true)]);
+    assert_learning_preserves_models(&original, &state, id);
+    assert!(state.trail().level_starts().is_empty());
+    assert_eq!(state.trail().next_pending().unwrap().literal, lit(2, true));
+    let result = state.propagate();
+    assert_eq!(result.conflict, None);
+    assert_propagation(&state, 1, &result);
+    assert_eq!(state.trail().assignment(1).unwrap().literal, lit(1, true));
+}
+
+#[test]
+fn checks_a_second_addition_after_resolving_through_a_learned_reason() {
+    let bytes = b"p cnf 6 5\n-3 4 0\n-1 -3 -4 0\n3 5 0\n-3 1 6 0\n-3 1 -6 0\n";
+    let original = dimacs::decode(bytes.to_vec()).unwrap();
+    let (mut state, _) = load(bytes);
+    state.decide(lit(1, false)).unwrap();
+    assert_eq!(state.propagate().conflict, None);
+    state.decide(lit(3, false)).unwrap();
+    assert!(state.propagate().conflict.is_some());
+    let first = state.learn_from_conflict().unwrap();
+    assert_eq!(state.trail().database().clause(first).unwrap(), &[lit(3, true), lit(1, true)]);
+    assert_learning_preserves_models(&original, &state, first);
+    assert_eq!(state.propagate().conflict, None);
+
+    state.undo_level().unwrap();
+    state.decide(lit(3, false)).unwrap();
+    assert!(state.propagate().conflict.is_some());
+    assert_eq!(state.trail().assignment(1).unwrap().reason, Some(first));
+    let second = state.learn_from_conflict().unwrap();
+    assert_eq!(second, first + 1);
+    assert_eq!(state.trail().database().clause(first).unwrap(), &[lit(3, true), lit(1, true)]);
+    assert_eq!(state.trail().database().clause(second).unwrap(), &[lit(3, true)]);
+    assert_learning_preserves_models(&original, &state, second);
+    let result = state.propagate();
+    assert_eq!(result.conflict, None);
+    assert_propagation(&state, 1, &result);
+}
+
+#[test]
+fn reports_a_root_conflict_after_learning_and_rejects_learning_at_root() {
+    let (mut state, _) = load(b"p cnf 2 4\n-1 2 0\n-1 -2 0\n1 2 0\n1 -2 0\n");
+    state.decide(lit(1, false)).unwrap();
+    assert!(state.propagate().conflict.is_some());
+    let id = state.learn_from_conflict().unwrap();
+    assert_eq!(state.trail().database().clause(id).unwrap(), &[lit(1, true)]);
+    let result = state.propagate();
+    assert_eq!(result.conflict, Some(3));
+    let cursor = state.trail().cursor();
+    let trail: Vec<(i64, usize, Option<ClauseId>)> = state.trail().entries().iter()
+        .map(|entry| (signed_literal(&entry.literal), entry.level, entry.reason)).collect();
+
+    assert_eq!(state.learn_from_conflict(), Err(LearnError::RootConflict));
+    assert_eq!(state.trail().cursor(), cursor);
+    assert_eq!(state.trail().database().clauses().len(), 5);
+    assert!(state.trail().level_starts().is_empty());
+    assert_eq!(state.trail().entries().iter()
+        .map(|entry| (signed_literal(&entry.literal), entry.level, entry.reason))
+        .collect::<Vec<_>>(), trail);
+    assert_eq!(state.propagate(), Propagation {
+        processed_literals: 0,
+        watch_visits: 0,
+        conflict: result.conflict,
+    });
+}
+
+#[test]
+fn watches_the_latest_lower_level_literal_in_a_ternary_learned_clause() {
+    let (mut state, _) = load(b"p cnf 6 2\n-5 6 0\n-1 -2 -5 -6 0\n");
+    for variable in [1, 2, 3] {
+        state.decide(lit(variable, false)).unwrap();
+        assert_eq!(state.propagate().conflict, None);
+    }
+    state.decide(lit(5, false)).unwrap();
+    assert!(state.propagate().conflict.is_some());
+
+    let id = state.learn_from_conflict().unwrap();
+    let learned = [lit(5, true), lit(2, true), lit(1, true)];
+    assert_eq!(state.trail().database().clause(id).unwrap(), &learned);
+    assert_eq!(state.trail().level_starts().len(), 2);
+    assert_eq!(state.watch_positions[id], [0, 1]);
+    assert!(state.watch_lists.get(&-2).unwrap().iter()
+        .any(|watch| watch.clause == id && watch.slot == 1));
+
+    state.undo_level().unwrap();
+    assert_eq!(state.trail().entries(), &[entry(1, 1, None)]);
+    state.decide(lit(5, false)).unwrap();
+    let result = state.propagate();
+    assert_eq!(result.conflict, None);
+    assert_propagation(&state, 2, &result);
+    assert_eq!(state.trail().assignment(2).unwrap().reason, Some(id));
+}

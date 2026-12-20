@@ -3,7 +3,9 @@ load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 rattle_library(
     name = "working",
     deps = [
+        "//cnf",
         "//dimacs",
+        "//rup",
         "@rattle//library/std",
     ],
     proved = False,
