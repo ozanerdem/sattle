@@ -325,7 +325,10 @@ then run `python3 scripts/check_readme.py --write`. Follow the
   for the same Boolean function.
 - **Example only** — [Rattle strategies and a scripted session](examples/strategies/src/main.rt)
   built and run with the pinned compiler in Docker.
-- **Missing** — [DIMACS input and model checking](https://github.com/ozanerdem/sattle/issues/2).
+- **Implemented** — [DIMACS parsing and original input retention](docs/tasks/issue-9/WALKTHROUGH.md).
+  The parser preserves the declared variables, original clauses and exact
+  bytes read from a file or stdin.
+- **Missing** — [Total model checking](https://github.com/ozanerdem/sattle/issues/10).
 - **Missing** — [Propagation and backtracking](https://github.com/ozanerdem/sattle/issues/3),
   [clause learning and checked UNSAT proofs](https://github.com/ozanerdem/sattle/issues/4).
 - **Missing** — [Session methods and bounded search](https://github.com/ozanerdem/sattle/issues/5),

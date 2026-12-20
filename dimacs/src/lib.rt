@@ -1,0 +1,155 @@
+#![dialect(Rust)]
+
+//! Decode DIMACS CNF while retaining the original bytes for replay.
+
+use std::io::{self, Read};
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Literal {
+    pub variable: u64,
+    pub negative: bool,
+}
+
+pub struct OriginalFormula {
+    bytes: Vec<u8>,
+    variable_count: u64,
+    clauses: Vec<Vec<Literal>>,
+}
+
+impl OriginalFormula {
+    pub fn bytes(&self) -> &[u8] {
+        self.bytes.as_slice()
+    }
+
+    pub fn variable_count(&self) -> u64 {
+        self.variable_count
+    }
+
+    pub fn clauses(&self) -> &[Vec<Literal>] {
+        self.clauses.as_slice()
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ParseError {
+    MissingHeader,
+    InvalidHeader,
+    DuplicateHeader,
+    ClauseBeforeHeader,
+    InvalidNumber,
+    NumberOverflow,
+    LiteralOutOfRange,
+    UnterminatedClause,
+    ClauseCountMismatch,
+}
+
+#[derive(Debug)]
+pub enum LoadError {
+    Read(io::Error),
+    Parse(ParseError),
+}
+
+/// Read to EOF from the reader's current position, then decode the bytes.
+pub fn load(reader: &mut impl Read) -> Result<OriginalFormula, LoadError> {
+    let mut bytes = Vec::new();
+    reader.read_to_end(&mut bytes).map_err(LoadError::Read)?;
+    decode(bytes).map_err(LoadError::Parse)
+}
+
+const MAX_NUMBER: u64 = i64::MAX as u64;
+
+fn decimal(token: &[u8], limit: u64) -> Result<u64, ParseError> {
+    if token.is_empty() {
+        return Err(ParseError::InvalidNumber);
+    }
+    let mut value = 0;
+    for &byte in token {
+        if byte < b'0' || byte > b'9' {
+            return Err(ParseError::InvalidNumber);
+        }
+        let digit = (byte - b'0') as u64;
+        if value > (limit - digit) / 10 {
+            return Err(ParseError::NumberOverflow);
+        }
+        value = value * 10 + digit;
+    }
+    Ok(value)
+}
+
+/// Decode a single problem header and its zero-terminated clauses.
+pub fn decode(bytes: Vec<u8>) -> Result<OriginalFormula, ParseError> {
+    let mut header = None;
+    let mut clauses = Vec::new();
+    let mut clause = Vec::new();
+
+    for line in bytes.as_slice().split(|byte| *byte == b'\n') {
+        let mut words = line
+            .split(|byte| byte.is_ascii_whitespace())
+            .filter(|word| !word.is_empty());
+        let Some(first) = words.next() else {
+            continue;
+        };
+        if first[0] == b'c' {
+            continue;
+        }
+        if first == b"p" {
+            if header.is_some() {
+                return Err(ParseError::DuplicateHeader);
+            }
+            let (Some(format), Some(variables), Some(count), None) =
+                (words.next(), words.next(), words.next(), words.next())
+            else {
+                return Err(ParseError::InvalidHeader);
+            };
+            if format != b"cnf" {
+                return Err(ParseError::InvalidHeader);
+            }
+            header = Some((
+                decimal(variables, MAX_NUMBER)?,
+                decimal(count, MAX_NUMBER)?,
+            ));
+            continue;
+        }
+
+        let Some((variable_count, clause_count)) = header else {
+            return Err(ParseError::ClauseBeforeHeader);
+        };
+        for token in core::iter::once(first).chain(words) {
+            let negative = token[0] == b'-';
+            let digits = if negative { &token[1..] } else { token };
+            let variable = decimal(digits, MAX_NUMBER + negative as u64)?;
+            if variable == 0 {
+                if negative {
+                    return Err(ParseError::InvalidNumber);
+                }
+                if clauses.len() as u64 == clause_count {
+                    return Err(ParseError::ClauseCountMismatch);
+                }
+                clauses.push(core::mem::take(&mut clause));
+            } else {
+                if variable > variable_count {
+                    return Err(ParseError::LiteralOutOfRange);
+                }
+                clause.push(Literal { variable, negative });
+            }
+        }
+    }
+
+    let Some((variable_count, clause_count)) = header else {
+        return Err(ParseError::MissingHeader);
+    };
+    if !clause.is_empty() {
+        return Err(ParseError::UnterminatedClause);
+    }
+    if clauses.len() as u64 != clause_count {
+        return Err(ParseError::ClauseCountMismatch);
+    }
+    Ok(OriginalFormula {
+        bytes,
+        variable_count,
+        clauses,
+    })
+}
+
+#[cfg(test)]
+mod tests;
