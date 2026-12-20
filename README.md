@@ -27,12 +27,14 @@ Boolean function with a postcondition to verify. We plan to verify Sattle
 in three stages, beginning with the evidence a user can check.
 
 1. **Certified answers.** The [model checker](docs/tasks/issue-10/WALKTHROUGH.md)
-   has a proof that it accepts exactly the candidates that give each declared
-   variable a consistent value and satisfy the original decoded formula. A
-   proof for the [refutation checker](https://github.com/ozanerdem/sattle/issues/24)
+   is proved to accept exactly those candidates that use only declared
+   variables, give each a consistent value and satisfy the original
+   decoded formula. A proof for the
+   [refutation checker](https://github.com/ozanerdem/sattle/issues/24)
    remains planned. A [separate process](https://github.com/ozanerdem/sattle/issues/25)
    must validate each candidate against the original formula before the
-   host publishes SAT or UNSAT. Parsing and I/O remain trusted.
+   host publishes SAT or UNSAT. Parsing, conversion of the retained clauses
+   to signed integers, and I/O remain trusted.
 2. **Verified deductions.** Prove that normalization, propagation,
    learning and undo preserve the solver's logical invariants.
 3. **Strategy-independent soundness.** Prove that every completed answer
