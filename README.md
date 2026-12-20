@@ -26,10 +26,11 @@ The starter runs with proofs disabled. A separate
 Boolean function with a postcondition to verify. We plan to verify Sattle
 in three stages, beginning with the evidence a user can check.
 
-1. **Certified answers.** Both checkers will use the [shared CNF semantics](docs/tasks/issue-23/WALKTHROUGH.md)
-   for decoded formulas and total assignments. Prove the [model](https://github.com/ozanerdem/sattle/issues/10)
-   and [refutation](https://github.com/ozanerdem/sattle/issues/24) checkers correct
-   for decoded inputs. A [separate process](https://github.com/ozanerdem/sattle/issues/25)
+1. **Certified answers.** The [model checker](docs/tasks/issue-10/WALKTHROUGH.md)
+   has a proof that it accepts exactly the candidates that give each declared
+   variable a consistent value and satisfy the original decoded formula. A
+   proof for the [refutation checker](https://github.com/ozanerdem/sattle/issues/24)
+   remains planned. A [separate process](https://github.com/ozanerdem/sattle/issues/25)
    must validate each candidate against the original formula before the
    host publishes SAT or UNSAT. Parsing and I/O remain trusted.
 2. **Verified deductions.** Prove that normalization, propagation,
@@ -331,7 +332,9 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 - **Implemented** — [DIMACS parsing and original input retention](docs/tasks/issue-9/WALKTHROUGH.md).
   The parser preserves the declared variables, original clauses and exact
   bytes read from a file or stdin.
-- **Missing** — [Total model checking](https://github.com/ozanerdem/sattle/issues/10).
+- **Implemented** — [Total model checking](docs/tasks/issue-10/WALKTHROUGH.md).
+  The library checks every original clause and requires a value for every
+  declared variable, including variables that occur in no clause.
 - **Missing** — [Propagation and backtracking](https://github.com/ozanerdem/sattle/issues/3),
   [clause learning and checked UNSAT proofs](https://github.com/ozanerdem/sattle/issues/4).
 - **Missing** — [Session methods and bounded search](https://github.com/ozanerdem/sattle/issues/5),
