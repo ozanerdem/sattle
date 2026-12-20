@@ -1,0 +1,59 @@
+from Prim.Native.Nat use ℕ
+from Rattle.cnf.types use BoundedLiteral
+from Rattle.rup.types use Scan, Inactive, Conflict, Unit as unit_literal
+from RattleOwnership.References use RefValue
+
+from std.Bool use Bool, not
+from std.List use List, Mem, [], ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+pub mod Encoding
+pub from Encoding use Clause, Database
+
+abbrev pub Binding : Type 0
+Binding = ℕ × Bool
+
+abbrev pub Model : Type 0
+Model = ℕ → Bool
+
+abbrev pub Extends : Model → List Binding → Type 0
+Extends model facts = (fact : Binding) → Mem fact facts → model fact.0 ≡ fact.1
+
+abbrev pub Free : List Binding → ℕ → Type 0
+Free facts index = (value : Bool) → ¬ Mem (index, value) facts
+
+abbrev pub Lookup : List Binding → ℕ → Option Bool → Type 0
+Lookup facts index none = Free facts index
+Lookup facts index (some value) = Mem (index, value) facts
+
+abbrev pub Satisfies : Model → BoundedLiteral → Type 0
+Satisfies model literal = model literal.index ≡ not literal.negative
+
+abbrev pub Falsifies : Model → Clause → Type 0
+Falsifies model [] = Unit
+Falsifies model (literal ∷ rest) = (model literal.index ≡ literal.negative) × Falsifies model rest
+
+abbrev pub Holds : Clause → Model → Type 0
+Holds clause model = ¬ Falsifies model clause
+
+abbrev pub HoldsAll : Database → Model → Type 0
+HoldsAll database model =
+  (clause : RefValue Clause) → Mem clause database → Holds clause.now model
+
+abbrev pub HoldsBoth : Database → Database → Model → Type 0
+HoldsBoth formula earlier model = HoldsAll formula model × HoldsAll earlier model
+
+abbrev pub Deduces : List Binding → (Model → Type 0) → Scan → Type 0
+Deduces facts holds Inactive = Unit
+Deduces facts holds Conflict = (model : Model) → Extends model facts → holds model → ⊥
+Deduces facts holds (unit_literal literal) =
+  Free facts literal.index × ((model : Model) → Extends model facts → holds model → Satisfies model literal)
+
+abbrev pub Entails : Database → Database → List Binding → Clause → Type 0
+Entails formula earlier facts clause =
+  (model : Model) → HoldsAll formula model → HoldsAll earlier model → Extends model facts → Holds clause model
+
+abbrev pub Refutes : Database → Database → Type 0
+Refutes formula earlier =
+  (model : Model) → HoldsAll formula model → HoldsAll earlier model → ⊥

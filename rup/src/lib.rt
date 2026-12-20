@@ -1,0 +1,190 @@
+//! Additions-only reverse unit propagation over decoded clauses.
+
+use cnf::BoundedLiteral;
+use alloc::vec::Vec;
+
+ghost { from Rattle.rup.specs.Encoding use RefutesCnf };
+
+type Clause<'a> = &'a [BoundedLiteral];
+type Database<'a> = &'a [Clause<'a>];
+type Binding = (u64, bool);
+
+#[derive(Copy, Clone)]
+pub struct WorkspaceExhausted;
+
+#[derive(Copy, Clone)]
+enum Scan {
+    Inactive,
+    Conflict,
+    Unit(BoundedLiteral),
+}
+
+#[total]
+fn lookup(facts: &[Binding], index: u64) -> Option<bool>
+    ensures { specs.Lookup facts.now index result }
+{
+    let Some((fact, rest)) = facts.split_first() else {
+        return None;
+    };
+    if fact.0 == index {
+        return Some(fact.1);
+    }
+    lookup(rest, index)
+}
+
+#[total]
+fn inspect(clause: Clause<'_>, facts: &[Binding]) -> Scan
+    ensures { specs.Deduces facts.now (specs.Holds clause.now) result }
+{
+    let Some((literal, tail)) = clause.split_first() else {
+        return Scan::Conflict;
+    };
+    let literal = *literal;
+    let index = literal.index();
+    let negative = literal.is_negative();
+    match lookup(facts, index) {
+        Some(value) => {
+            if value != negative {
+                Scan::Inactive
+            } else {
+                inspect(tail, facts)
+            }
+        }
+        None => {
+            match inspect(tail, facts) {
+                Scan::Conflict => Scan::Unit(literal),
+                Scan::Unit(other) => {
+                    if index == other.index() && negative == other.is_negative() {
+                        Scan::Unit(literal)
+                    } else {
+                        Scan::Inactive
+                    }
+                }
+                Scan::Inactive => Scan::Inactive,
+            }
+        }
+    }
+}
+
+#[total]
+fn scan(database: Database<'_>, facts: &[Binding]) -> Scan
+    ensures { specs.Deduces facts.now (specs.HoldsAll database.now) result }
+{
+    let Some((clause, rest)) = database.split_first() else {
+        return Scan::Inactive;
+    };
+    match inspect(*clause, facts) {
+        Scan::Inactive => scan(rest, facts),
+        step => step,
+    }
+}
+
+#[total]
+fn scan_both(formula: Database<'_>, earlier: Database<'_>, facts: &[Binding]) -> Scan
+    ensures { specs.Deduces facts.now (specs.HoldsBoth formula.now earlier.now) result }
+{
+    match scan(formula, facts) {
+        Scan::Inactive => scan(earlier, facts),
+        step => step,
+    }
+}
+
+#[total]
+fn propagate(
+    formula: Database<'_>,
+    earlier: Database<'_>,
+    mut facts: Vec<Binding>,
+    remaining: u64,
+) -> Result<bool, WorkspaceExhausted>
+    ensures { result ≡ Ok true → specs.Entails formula.now earlier.now facts [] }
+{
+    let step = scan_both(formula, earlier, facts.as_slice());
+    match step {
+        Scan::Conflict => return Ok(true),
+        Scan::Inactive => return Ok(false),
+        Scan::Unit(literal) => {
+            if remaining == 0 {
+                return Ok(false);
+            }
+            if let Err(_) = facts.try_push((literal.index(), !literal.is_negative())) {
+                return Err(WorkspaceExhausted);
+            }
+            return propagate(formula, earlier, facts, remaining - 1);
+        }
+    }
+}
+
+#[total]
+fn check_addition(
+    formula: Database<'_>,
+    earlier: Database<'_>,
+    clause: Clause<'_>,
+    mut facts: Vec<Binding>,
+    remaining: u64,
+) -> Result<bool, WorkspaceExhausted>
+    ensures { result ≡ Ok true → specs.Entails formula.now earlier.now facts clause.now }
+{
+    let Some((literal, rest)) = clause.split_first() else {
+        return propagate(formula, earlier, facts, remaining);
+    };
+    let index = literal.index();
+    let negative = literal.is_negative();
+    match lookup(facts.as_slice(), index) {
+        Some(value) => {
+            if value != negative {
+                return Ok(true);
+            }
+            return check_addition(formula, earlier, rest, facts, remaining);
+        }
+        None => {
+            if remaining == 0 {
+                return Ok(false);
+            }
+            if let Err(_) = facts.try_push((index, negative)) {
+                return Err(WorkspaceExhausted);
+            }
+            return check_addition(formula, earlier, rest, facts, remaining - 1);
+        }
+    }
+}
+
+#[total]
+fn replay(
+    variable_count: u64,
+    formula: Database<'_>,
+    trace: Database<'_>,
+    index: usize,
+) -> Result<bool, WorkspaceExhausted>
+    ensures { result ≡ Ok true → specs.Refutes formula.now (take index trace.now) }
+{
+    let Some((earlier, remaining)) = trace.split_at_checked(index) else {
+        return Ok(false);
+    };
+    let Some((clause, tail)) = remaining.split_first() else {
+        return Ok(false);
+    };
+    match check_addition(formula, earlier, *clause, Vec::new(), variable_count) {
+        Ok(true) => {}
+        rejected => return rejected,
+    }
+    if clause.is_empty() {
+        return Ok(tail.is_empty());
+    }
+    replay(variable_count, formula, trace, index + 1)
+}
+
+/// Checks a trace whose literals were decoded against `variable_count`.
+/// A workspace failure has a separate result from a rejected proof.
+#[total]
+pub fn check(
+    variable_count: u64,
+    formula: Database<'_>,
+    trace: Database<'_>,
+) -> Result<bool, WorkspaceExhausted>
+    ensures { result ≡ Ok true → RefutesCnf variable_count formula.now }
+{
+    replay(variable_count, formula, trace, 0)
+}
+
+#[cfg(test)]
+mod tests;

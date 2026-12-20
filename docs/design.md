@@ -119,11 +119,15 @@ then append the clause. Induction preserves the models of F until an
 accepted empty clause rules them all out. Require that final step even
 when F contains an empty clause.
 
-Keep proved libraries independent of unproved crates, solver watches and
-trail state. Prove that the pure checks terminate without panicking.
-Each successful propagation assigns a previously free variable. Each
-replay step consumes one entry in the finite proof. Record axioms and demonstrate a false contract fails
-verification. Keep an external checker for independent acceptance tests.
+The [Rattle RUP library](../rup/src/lib.rt) scans the input and earlier
+additions without solver watches or trail state. Its proof shows that a
+forced assignment preserves every model that extends the current
+assignment. Each continuation assigns a previously free variable, and
+each replay step consumes one entry in the finite proof. Replay requires
+an explicit empty clause at the end. If it accepts, the decoded formula
+has no model. The library can report a workspace allocation failure.
+The [verification evidence](tasks/issue-24/EVIDENCE.md) records the
+proof boundary and comparison with the external checker.
 
 The input loader reads its supplied stream through EOF, including stdin,
 and keeps the original bytes alongside the decoded clauses. The planned
@@ -297,8 +301,9 @@ using previous clauses. The
 against its original DIMACS input with pinned DRAT-trim in forward,
 RUP-only mode. The suite includes a trace that passes the broader DRAT
 check and fails RUP. Checking one trace establishes a result for that
-input. Level 1 also requires a general soundness proof for the Rattle
-checker.
+input. The [Rattle soundness proof](tasks/issue-24/WALKTHROUGH.md)
+covers decoded formulas and traces. The standalone check against the
+original input bytes remains planned.
 
 **UNKNOWN** makes no satisfiability claim. Malformed input, failed output
 and failed validation are errors. Never reinterpret any of these as UNSAT.

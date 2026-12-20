@@ -1,0 +1,115 @@
+from Prim.Native.Nat use ℕ, zero, suc
+from Rattle.cnf.types use BoundedLiteral
+from Rattle.core.specs.Sequences.Slice use Gets
+from Rattle.rup.specs use
+  Binding, Clause, Database, Deduces, Entails, Extends, Falsifies, Holds, HoldsAll, HoldsBoth, Lookup, Model, Refutes
+from Rattle.rup.types use Scan, Inactive, Conflict, Unit as unit_literal
+from RattleOwnership.References use RefValue
+from native.List use get_elem?, take
+from std.Bool use Bool, Bool-set, false, false≢true, true, not
+from std.HLevel use ¬_prop, ⊥_prop
+from std.List use List, Mem, [], ◌∷◌, ◌++◌, eq-or-mem_of_mem-cons, mem-cons_of_mem, mem-cons_self, not-mem-nil
+use std.Logic.Or
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Logic use ◌≢◌
+
+pub lookup_head : (fact : Binding) (rest : List Binding) → Lookup (fact ∷ rest) fact.0 (some fact.1)
+lookup_head (index, value) _ = mem-cons_self
+
+pub lookup_tail : (fact : Binding) (rest : List Binding) (index : ℕ) (answer : Option Bool) →
+  fact.0 ≢ index → Lookup rest index answer → Lookup (fact ∷ rest) index answer
+lookup_tail fact rest index none different free = λ value member.
+  Or.elim ⊥_prop (eq-or-mem_of_mem-cons member)
+    (λ same. different (sym (ap (λ (binding : Binding). binding.0) same))) (free value)
+lookup_tail fact rest index (some value) _ member = mem-cons_of_mem fact member
+
+pub opposite : (sign : Bool) → not sign ≢ sign
+opposite false = λ e. false≢true (sym e)
+opposite true = false≢true
+
+pub weaken :
+  (facts : List Binding) (base larger : Model → Type 0) (step : Scan) →
+  ((model : Model) → larger model → base model) →
+  Deduces facts base step → Deduces facts larger step
+weaken _ _ _ Inactive _ _ = tt
+weaken _ _ _ Conflict project reason = λ model extends holds. reason model extends (project model holds)
+weaken _ _ _ (unit_literal literal) project reason =
+  (reason.0, λ model extends holds. reason.1 model extends (project model holds))
+
+pub database_head : (head : RefValue Clause) (tail : Database) (model : Model) →
+  HoldsAll (head ∷ tail) model → Holds head.now model
+database_head head _ _ holds = holds head mem-cons_self
+
+pub database_tail : (head : RefValue Clause) (tail : Database) (model : Model) →
+  HoldsAll (head ∷ tail) model → HoldsAll tail model
+database_tail head tail model holds clause member = holds clause (mem-cons_of_mem head member)
+
+pub prefix_step : {A : Type 0} (all : List A) (i : ℕ) (x : A) →
+  get_elem? all i ≡ some x → take (suc i) all ≡ take i all ++ [ x ]
+prefix_step [] i x found = absurd (grind only found)
+prefix_step (head ∷ rest) zero x found = grind only found
+prefix_step (head ∷ rest) (suc i) x found = ap (λ tail. head ∷ tail) (prefix_step rest i x found)
+
+pub holds_appended : {A : Type 0} (P : A → Type 0) →
+  ((a : A) → IsProp (P a)) → (front back : List A) →
+  ((a : A) → Mem a front → P a) →
+  ((a : A) → Mem a back → P a) →
+  (a : A) → Mem a (front ++ back) → P a
+holds_appended P prop [] back in_front in_back a member = in_back a member
+holds_appended P prop (x ∷ xs) back in_front in_back a member =
+  Or.elim (prop a) (eq-or-mem_of_mem-cons member)
+    (λ same. subst P (sym same) (in_front x mem-cons_self))
+    (holds_appended P prop xs back (λ y there. in_front y (mem-cons_of_mem x there)) in_back a)
+
+pub singleton : {A : Type 0} (P : A → Type 0) →
+  ((a : A) → IsProp (P a)) → (x : A) → P x → (a : A) → Mem a [ x ] → P a
+singleton P prop x holds a member =
+  Or.elim (prop a) (eq-or-mem_of_mem-cons member)
+    (λ same. subst P (sym same) holds)
+    (λ missing. absurd (not-mem-nil missing))
+
+pub extend_model : (facts : List Binding) (fact : Binding) (model : Model) →
+  Extends model facts → model fact.0 ≡ fact.1 → Extends model (facts ++ [ fact ])
+extend_model facts fact model extends value =
+  let eq_value : Binding → Type 0 = λ item. model item.0 ≡ item.1 in
+  let prop = λ (item : Binding). Bool-set (model item.0) item.1 in
+  holds_appended eq_value prop facts [ fact ] extends (singleton eq_value prop fact value)
+
+pub append_model : (database : Database) (clause : RefValue Clause) (model : Model) →
+  HoldsAll database model → Holds clause.now model → HoldsAll (database ++ [ clause ]) model
+append_model database clause model holds added =
+  let sat : RefValue Clause → Type 0 = λ item. Holds item.now model in
+  let prop = λ (item : RefValue Clause). ¬_prop {A = Falsifies model item.now} in
+  holds_appended sat prop database [ clause ] holds (singleton sat prop clause added)
+
+pub empty_facts : (model : Model) → Extends model []
+empty_facts _ _ absent = absurd (not-mem-nil absent)
+
+pub extend_replay : (formula earlier : Database) (clause : RefValue Clause) →
+  Entails formula earlier [] clause.now →
+  Refutes formula (earlier ++ [ clause ]) → Refutes formula earlier
+extend_replay formula earlier clause entailed refutes model original prefix =
+  refutes model original
+    (append_model earlier clause model prefix (entailed model original prefix (empty_facts model)))
+
+pub propagate_unit : (formula earlier : Database) (facts : List Binding) (literal : BoundedLiteral) →
+  Deduces facts (HoldsBoth formula earlier) (unit_literal literal) →
+  Entails formula earlier (facts ++ [ (literal.index, not literal.negative) ]) [] →
+  Entails formula earlier facts []
+propagate_unit formula earlier facts literal forced continuation model original prefix extends =
+  continuation model original prefix
+    (extend_model facts (literal.index, not literal.negative) model extends
+      (forced.1 model extends (original, prefix)))
+
+pub assume_new : (formula earlier : Database) (facts : List Binding)
+  (literal : BoundedLiteral) (tail : Clause) →
+  Entails formula earlier (facts ++ [ (literal.index, literal.negative) ]) tail →
+  Entails formula earlier facts (literal ∷ tail)
+assume_new formula earlier facts literal tail continues model original prefix extends falsifies =
+  continues model original prefix
+    (extend_model facts (literal.index, literal.negative) model extends falsifies.0) falsifies.1
+
+pub obtained : {A : Type 0} {Fits : Type 0} {Picks : A → Type 0} {result : Option A}
+  (part : A) → result ≡ some part → Gets Fits Picks result → Picks part
+obtained {Fits} {Picks} part picked result = (subst (Gets Fits Picks) picked result).1

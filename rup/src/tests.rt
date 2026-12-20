@@ -1,0 +1,50 @@
+use super::{BoundedLiteral, check};
+use cnf::decode_literal;
+use alloc::vec::Vec;
+
+fn decode_clauses(variable_count: u64, clauses: &[&[i64]]) -> Vec<Vec<BoundedLiteral>> {
+    clauses.iter().map(|clause| {
+        clause.iter().map(|literal| decode_literal(*literal, variable_count).unwrap()).collect()
+    }).collect()
+}
+
+fn verdict(variable_count: u64, clauses: &[&[i64]], proof: &[&[i64]]) -> bool {
+    let formula_data = decode_clauses(variable_count, clauses);
+    let trace_data = decode_clauses(variable_count, proof);
+    let formula: Vec<&[BoundedLiteral]> = formula_data.iter().map(|clause| clause.as_slice()).collect();
+    let trace: Vec<&[BoundedLiteral]> = trace_data.iter().map(|clause| clause.as_slice()).collect();
+    match check(variable_count, formula.as_slice(), trace.as_slice()) {
+        Ok(accepted) => accepted,
+        Err(_) => panic!("test fixture exhausted its workspace"),
+    }
+}
+
+#[test]
+fn accepts_and_requires_explicit_empty_clause() {
+    let four_binary: &[&[i64]] = &[&[1, 2], &[1, -2], &[-1, 2], &[-1, -2]];
+    assert!(verdict(2, four_binary, &[&[1], &[]]));
+    assert!(!verdict(2, four_binary, &[&[1]]));
+    assert!(!verdict(2, four_binary, &[&[1], &[], &[2], &[]]));
+    assert!(!verdict(1, &[&[-1]], &[&[1], &[]]));
+    assert!(!verdict(0, &[], &[&[]]));
+    assert!(!verdict(0, &[&[]], &[]));
+    assert!(verdict(0, &[&[]], &[&[]]));
+}
+
+#[test]
+fn checks_previous_additions_in_order() {
+    let extended: &[&[i64]] = &[&[1, 2], &[1, -2], &[-1, 2], &[-1, -2], &[3, 4]];
+    assert!(verdict(4, extended, &[&[1], &[3], &[]]));
+    assert!(!verdict(4, extended, &[&[3], &[1], &[]]));
+
+    let circular: &[&[i64]] = &[&[1, 2], &[1, -2], &[-1, 2], &[-1, -2], &[-3, 4], &[3, -4]];
+    assert!(!verdict(4, circular, &[&[3], &[4], &[1], &[]]));
+    assert!(!verdict(4, circular, &[&[4], &[3], &[1], &[]]));
+}
+
+#[test]
+fn handles_repeated_literals_and_conflicting_assumptions() {
+    assert!(verdict(2, &[&[2, 2], &[-2]], &[&[]]));
+    assert!(verdict(2, &[&[2], &[-2]], &[&[1, 1, -1], &[]]));
+    assert!(!verdict(2, &[&[2, -2]], &[&[]]));
+}

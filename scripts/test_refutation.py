@@ -8,6 +8,7 @@ import unittest
 
 SCRIPT = Path(__file__).resolve().with_name("check_refutation.py")
 FIXTURES = SCRIPT.parents[1] / "docs/tasks/issue-13/fixtures"
+ORDER_FIXTURES = SCRIPT.parents[1] / "docs/tasks/issue-24/fixtures"
 DRAT_TRIM = os.environ.get("DRAT_TRIM")
 
 
@@ -67,3 +68,16 @@ class ExternalRefutationTests(unittest.TestCase):
             self.assertIn("RUP check failed", result.stdout)
             self.assertIn("failed at proof line 1", result.stdout)
             self.assertIn("s NOT VERIFIED", result.stdout.splitlines())
+
+    def test_checks_additions_in_order(self):
+        supported = check(DRAT_TRIM, "extra-clause.cnf", ORDER_FIXTURES / "supported-order.rup")
+        self.assertEqual(supported.returncode, 0, supported.stdout + supported.stderr)
+        self.assertIn("s VERIFIED", supported.stdout.splitlines())
+
+        for proof in ("circular-3-first.rup", "circular-4-first.rup"):
+            with self.subTest(proof=proof):
+                result = check(DRAT_TRIM, ORDER_FIXTURES / "circular.cnf", ORDER_FIXTURES / proof)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("RUP check failed", result.stdout)
+                self.assertIn("failed at proof line 1", result.stdout)
+                self.assertIn("s NOT VERIFIED", result.stdout.splitlines())
