@@ -32,6 +32,7 @@ expect() {
 
 printf 'c variable 2 is unused\r\np cnf 2 1\r\n1 0' >sat.cnf
 printf 'p cnf 2 1\n-1 0\n' >other.cnf
+printf 'p cnf 2 2\n-1 2 0\n-2 0\n' >implied-negative.cnf
 printf 'p cnf 2 4\n1 2 0\n1 -2 0\n-1 2 0\n-1 -2 0\n' >unsat.cnf
 printf 'p cnf 0 0\n' >empty.cnf
 printf 'p cnf 0 1\n0\n' >empty-clause.cnf
@@ -51,8 +52,9 @@ rejected='certificate rejected'
 malformed='malformed candidate'
 expect 'model against a second formula' 1 "$rejected" other.cnf model
 expect 'refutation against a second formula' 1 "$rejected" other.cnf refutation
-printf 's UNSATISFIABLE\n2 0\n0\n' >candidate
-expect 'unsupported RUP addition' 1 "$rejected" other.cnf candidate
+# The formula implies -1. Admitting 1 would make the empty clause pass.
+printf 's UNSATISFIABLE\n1 0\n0\n' >candidate
+expect 'unsupported RUP addition' 1 "$rejected" implied-negative.cnf candidate
 printf 's SATISFIABLE\nv 1 0\n' >candidate
 expect 'missing declared variable' 1 "$rejected" sat.cnf candidate
 

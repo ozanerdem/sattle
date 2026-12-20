@@ -64,9 +64,10 @@ candidate.
 | `2` | The invocation is invalid, an input cannot be read, or the RUP checker reports that it ran out of workspace. |
 
 The checker writes no verdict to stdout. Diagnostics go to stderr.
-A caller must require a normal exit with status `0`. A signal, crash, or
-timeout leaves the claim unvalidated. The process may abort if memory or
-native stack space is exhausted.
+A caller may publish the claim in the submitted candidate only after
+a normal exit with status `0`. A signal, crash, or timeout leaves the
+claim unvalidated. The process may abort if memory or native stack
+space is exhausted.
 
 The host that runs search must retain the exact input bytes and give
 that snapshot to the checker. Reopening a path after search is safe only

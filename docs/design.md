@@ -151,11 +151,11 @@ their own error exit.
 
 The future solver host must keep a snapshot of the exact input bytes
 given to search and send that snapshot to the checker before publishing
-SAT or UNSAT. A stopped run needs no certificate. The host must also
-treat a timeout or abnormal exit as a validation error. The library
-proofs cover decoded values. The result for an input stream relies on
-decoding, conversion, serialization, I/O, process supervision, the
-Rattle toolchain, and the execution environment.
+the claim in the submitted candidate. A stopped run needs no
+certificate. The host must also treat a timeout or abnormal exit as a
+validation error. The library proofs cover decoded values. The result
+for an input stream relies on decoding, conversion, serialization, I/O,
+process supervision, the Rattle toolchain, and the execution environment.
 
 ### Level 2 — Prove that deductions preserve solutions consistent with the trail
 
