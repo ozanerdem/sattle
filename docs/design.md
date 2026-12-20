@@ -60,7 +60,11 @@ In the example, a checker can verify a model with x false and z true
 without replaying the conflict. It still needs a value for y because
 Sattle requires a total assignment. A separate process will check the
 answer against the original input before the host publishes it.
-All three levels are proposals. The starter skips proofs.
+All three levels are proposals. The starter and the smoke test harness
+skip proofs. Building `//toolchain/smoke:smoke` checks a separate library
+whose total function returns its Boolean input. The
+[toolchain walkthrough](tasks/issue-8/WALKTHROUGH.md) shows how to
+exercise that proof and the runtime assertions independently.
 
 ### Level 1 — Check each answer against the original formula
 

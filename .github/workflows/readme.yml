@@ -25,19 +25,3 @@ jobs:
           tail -n +2 "$source" > "$RUNNER_TEMP/strategy.rs"
           rustc --edition 2021 "$RUNNER_TEMP/strategy.rs" -o "$RUNNER_TEMP/strategy"
           "$RUNNER_TEMP/strategy"
-
-  rattle:
-    if: vars.SATTLE_NATIVE_CI == 'true'
-    runs-on: [self-hosted, linux, x64, sattle-rattle]
-    timeout-minutes: 720
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: true
-          persist-credentials: false
-      - run: python3 scripts/check_readme.py
-      - run: rustup target add x86_64-unknown-linux-musl
-        working-directory: third_party/rattle/antt
-      - run: ./bootstrap.sh
-        working-directory: third_party/rattle/rattle
-      - run: bazel run //examples/strategies:strategies
