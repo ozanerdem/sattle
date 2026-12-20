@@ -1,0 +1,92 @@
+use super::*;
+
+#[test]
+fn preserves_declared_range_and_original_clauses() {
+    let bytes = b" c comment\r\n\tp cnf 4 3\r\n1 1\n c between literals\n-1 0 2 -3 0\t0";
+    let formula = decode(bytes.to_vec()).ok().unwrap();
+    assert_eq!(formula.bytes(), bytes.as_slice());
+    assert_eq!(formula.variable_count(), 4);
+    let clauses = formula.clauses();
+    assert_eq!(clauses.len(), 3);
+    assert_eq!(clauses[0].as_slice(), &[
+        Literal { variable: 1, negative: false },
+        Literal { variable: 1, negative: false },
+        Literal { variable: 1, negative: true },
+    ]);
+    assert_eq!(clauses[1].as_slice(), &[
+        Literal { variable: 2, negative: false },
+        Literal { variable: 3, negative: true },
+    ]);
+    assert!(clauses[2].is_empty());
+}
+
+#[test]
+fn distinguishes_no_clauses_from_one_empty_clause() {
+    let empty = decode(b"p cnf 0 0".to_vec()).ok().unwrap();
+    assert_eq!(empty.variable_count(), 0);
+    assert!(empty.clauses().is_empty());
+
+    let one = decode(b"p cnf 0 1\n0\n".to_vec()).ok().unwrap();
+    assert_eq!(one.variable_count(), 0);
+    assert_eq!(one.clauses().len(), 1);
+    assert!(one.clauses()[0].is_empty());
+}
+
+fn rejects(bytes: &[u8], error: ParseError) {
+    assert_eq!(decode(bytes.to_vec()).err(), Some(error));
+}
+
+#[test]
+fn rejects_invalid_headers_and_clause_order() {
+    rejects(b"c no header\n", ParseError::MissingHeader);
+    rejects(b"1 0\np cnf 1 1\n", ParseError::ClauseBeforeHeader);
+    rejects(b"p cnf 1 0\np cnf 1 0\n", ParseError::DuplicateHeader);
+    rejects(b"p sat 1 0", ParseError::InvalidHeader);
+    rejects(b"p cnf 1", ParseError::InvalidHeader);
+    rejects(b"p cnf 1 0 0", ParseError::InvalidHeader);
+    rejects(b"p cnf -1 0", ParseError::InvalidNumber);
+    rejects(b"p cnf 1 1\n- 0", ParseError::InvalidNumber);
+    rejects(b"p cnf 1 1\n1x 0", ParseError::InvalidNumber);
+    rejects(b"p cnf 1 1\n-0", ParseError::InvalidNumber);
+}
+
+#[test]
+fn checks_clause_counts_and_terminators() {
+    rejects(b"p cnf 1 2\n1 0", ParseError::ClauseCountMismatch);
+    rejects(b"p cnf 1 0\n0", ParseError::ClauseCountMismatch);
+    rejects(b"p cnf 1 1\n1", ParseError::UnterminatedClause);
+    rejects(b"p cnf 1 1\n1 0 -1", ParseError::UnterminatedClause);
+}
+
+#[test]
+fn checks_numeric_bounds_before_conversion() {
+    let extremes = decode(
+        b"p cnf 9223372036854775807 1\n9223372036854775807 -9223372036854775807 0"
+            .to_vec(),
+    ).ok().unwrap();
+    assert_eq!(extremes.variable_count(), MAX_NUMBER);
+    assert_eq!(extremes.clauses()[0].as_slice(), &[
+        Literal { variable: MAX_NUMBER, negative: false },
+        Literal { variable: MAX_NUMBER, negative: true },
+    ]);
+    rejects(b"p cnf 9223372036854775808 0", ParseError::NumberOverflow);
+    rejects(b"p cnf 0 9223372036854775808", ParseError::NumberOverflow);
+    rejects(b"p cnf 0 9223372036854775807", ParseError::ClauseCountMismatch);
+    rejects(b"p cnf 1 1\n9223372036854775808 0", ParseError::NumberOverflow);
+    rejects(b"p cnf 1 1\n-9223372036854775809 0", ParseError::NumberOverflow);
+    rejects(
+        b"p cnf 9223372036854775807 1\n-9223372036854775808 0",
+        ParseError::LiteralOutOfRange,
+    );
+    rejects(b"p cnf 1 1\n2 0", ParseError::LiteralOutOfRange);
+    rejects(b"p cnf 0 1\n-1 0", ParseError::LiteralOutOfRange);
+}
+
+#[test]
+fn reports_parse_failure_from_the_loader() {
+    let mut malformed = b"p cnf 1 1\n1".as_slice();
+    assert!(matches!(
+        load(&mut malformed),
+        Err(LoadError::Parse(ParseError::UnterminatedClause)),
+    ));
+}
