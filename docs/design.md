@@ -203,8 +203,13 @@ implications, a propagation cursor and a proof log. A strategy owns its
 schedule and any history it needs. It receives values, never mutable
 references into the engine.
 
-Loading handles empty clauses, enqueues units and propagates to closure.
-Every subsequent operation starts with no pending implications or
+The [working database and trail](tasks/issue-11/WALKTHROUGH.md) are
+implemented as internal components. The database keeps the declared variable
+range and assigns clause IDs in the order it retains clauses. The trail uses
+those IDs to record reasons and can undo one decision level at a time.
+
+The planned session handles empty clauses, enqueues units and propagates
+to closure. Every subsequent operation starts with no pending implications or
 unresolved conflict. The proposed requests are semantic contracts. Rattle
 signatures can follow the first toolchain tests.
 
@@ -270,16 +275,18 @@ clause deletion remain separate future work.
 
 - The DIMACS decoder interprets zero as a clause terminator, preserves
   empty clauses and rejects out-of-range literals, unterminated clauses
-  and header count mismatches. The planned working copy removes duplicate
-  literals and skips tautologies.
+  and header count mismatches. The working copy keeps the first occurrence
+  of each literal, skips tautologies and preserves empty clauses.
 - Watch two distinct literals in every non-unit working clause. When a
   watch becomes false, keep a satisfied clause, move the watch to a
   non-false replacement, or use the other watch to imply a literal or
   detect conflict. Finish propagation before deciding.
-- Every implied literal has a live reason that was unit under its trail
-  prefix. Backtracking clears assignments and reasons above the target
-  level and restores the propagation cursor. Keep clause identifiers
-  stable and retain all learned clauses initially.
+- An implication records a live reason. The caller must establish that
+  the clause was unit under the preceding trail. Undoing one decision
+  level clears its assignments and reasons. If the propagation cursor was
+  beyond the retained prefix, undo moves it to the end of that prefix. The
+  working database keeps clause IDs stable. The planned learning step
+  retains all learned clauses initially.
 - For a non-root conflict, resolve backwards through reasons to the first
   unique implication point (first UIP). The learned clause has one
   current-level literal. Jump to the highest level among the other
@@ -316,7 +323,7 @@ earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) fo
 | Deliverable | Depends on | Acceptance evidence |
 | --- | --- | --- |
 | A. Read DIMACS and check models | — | The [parser tests](tasks/issue-9/EVIDENCE.md) cover retained clauses and malformed input. The [CNF evidence](tasks/issue-23/EVIDENCE.md) covers shared semantics and bounded literal conversion. The [model evidence](tasks/issue-10/EVIDENCE.md) covers the model checker theorem, truth-table agreement and rejection of invalid candidates. |
-| B. Propagate and undo decisions | A | Compare watched propagation with a full clause scan on small formulas. Check conflicts, reasons and restoration after undo. |
+| B. Propagate and undo decisions | A | The [B1 tests](tasks/issue-11/EVIDENCE.md) check normalization and exact trail restoration after undo. B2 will compare watched propagation with a full clause scan and check the resulting conflicts and reasons. |
 | C. Learn and certify | B2 for learning, A4 for the RUP proof | Prove the independent RUP checker sound. Reproduce the worked example and a backjump skipping an unrelated decision. Independently check refutations for contradictory units and all four sign combinations of a two-variable clause together. |
 | D. Drive bounded search | A3, C3 | Run both strategies through the same session methods. Compare uninterrupted and sliced runs with identical decisions. Verify rejected requests preserve state and a forced stop yields UNKNOWN. |
 | E. Expose the solver CLI | D, standalone checker | Run SAT, UNSAT, stopped and malformed fixtures end to end. Check models and proofs outside the solver and document invocation and exit codes in the README. |

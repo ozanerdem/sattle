@@ -335,7 +335,10 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 - **Implemented** — [Total model checking](docs/tasks/issue-10/WALKTHROUGH.md).
   The library checks every original clause and requires a value for every
   declared variable, including variables that occur in no clause.
-- **Missing** — [Propagation and backtracking](https://github.com/ozanerdem/sattle/issues/3),
+- **Implemented** — The [working clause database and reversible assignment trail](docs/tasks/issue-11/WALKTHROUGH.md).
+  The database normalizes a copy of the input. The trail can undo one decision
+  level at a time and keep root assignments.
+- **Missing** — [Watched propagation](https://github.com/ozanerdem/sattle/issues/12),
   [clause learning and checked UNSAT proofs](https://github.com/ozanerdem/sattle/issues/4).
 - **Missing** — [Session methods and bounded search](https://github.com/ozanerdem/sattle/issues/5),
   the [solver CLI](https://github.com/ozanerdem/sattle/issues/6) and

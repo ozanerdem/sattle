@@ -68,4 +68,9 @@ git diff --check
 | Deliberately incorrect return | Rattle rejected the return goal of `check_model` when the result was replaced with `true`. The proof build passed after restoring the source. |
 | README and repository checks | README synchronization, all eight Python tests with the pinned external checker, and the whitespace check passed. |
 
+After incorporating `main` at `021ac61a6042fbeb0524eda1f4e0f21418b2fb1a`,
+the proof build and all three test targets above passed again.
+`bazel test --jobs=1 //working:working_test --test_output=all` also
+passed with the working clause database using the combined DIMACS library.
+
 README updated — Verification roadmap and Current status describe the total model checker. The CNF proof build and DIMACS integration fixtures verify the stated scope.

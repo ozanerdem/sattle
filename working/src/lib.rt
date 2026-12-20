@@ -1,0 +1,181 @@
+#![dialect(Rust)]
+
+//! Working clauses and assignments for the solver.
+
+use dimacs::{Literal, OriginalFormula};
+use std::collections::HashMap;
+
+/// Index in the immutable working clause list for this database.
+pub type ClauseId = usize;
+
+pub struct WorkingDatabase {
+    variable_count: u64,
+    clauses: Vec<Vec<Literal>>,
+}
+
+impl WorkingDatabase {
+    pub fn from_original(original: &OriginalFormula) -> Self {
+        let mut clauses = Vec::new();
+        for clause in original.clauses() {
+            let mut seen = HashMap::new();
+            let mut normalized = Vec::new();
+            let mut tautology = false;
+            for literal in clause {
+                match seen.insert(literal.variable, literal.negative) {
+                    Some(negative) if negative != literal.negative => {
+                        tautology = true;
+                        break;
+                    }
+                    Some(_) => {}
+                    None => normalized.push(Literal {
+                        variable: literal.variable,
+                        negative: literal.negative,
+                    }),
+                }
+            }
+            if !tautology {
+                clauses.push(normalized);
+            }
+        }
+        Self { variable_count: original.variable_count(), clauses }
+    }
+
+    pub fn variable_count(&self) -> u64 {
+        self.variable_count
+    }
+
+    pub fn clauses(&self) -> &[Vec<Literal>] {
+        self.clauses.as_slice()
+    }
+
+    pub fn clause(&self, id: ClauseId) -> Option<&[Literal]> {
+        self.clauses.get(id).map(|clause| clause.as_slice())
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct TrailEntry {
+    pub literal: Literal,
+    pub level: usize,
+    pub reason: Option<ClauseId>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum TrailError {
+    VariableOutOfRange,
+    AlreadyAssigned,
+    UnknownReason,
+    PendingPropagation,
+    NoPendingPropagation,
+    AtRoot,
+}
+
+/// Owns the database that supplies the trail's reason IDs.
+pub struct WorkingState {
+    database: WorkingDatabase,
+    entries: Vec<TrailEntry>,
+    positions: HashMap<u64, usize>,
+    level_starts: Vec<usize>,
+    cursor: usize,
+}
+
+impl WorkingState {
+    pub fn new(database: WorkingDatabase) -> Self {
+        Self {
+            database,
+            entries: Vec::new(),
+            positions: HashMap::new(),
+            level_starts: Vec::new(),
+            cursor: 0,
+        }
+    }
+
+    pub fn database(&self) -> &WorkingDatabase {
+        &self.database
+    }
+
+    pub fn entries(&self) -> &[TrailEntry] {
+        self.entries.as_slice()
+    }
+
+    /// The trail index of each decision, starting with level one.
+    pub fn level_starts(&self) -> &[usize] {
+        self.level_starts.as_slice()
+    }
+
+    pub fn assignment(&self, variable: u64) -> Option<&TrailEntry> {
+        self.positions.get(&variable).and_then(|position| self.entries.get(*position))
+    }
+
+    pub fn cursor(&self) -> usize {
+        self.cursor
+    }
+
+    pub fn next_pending(&self) -> Option<&TrailEntry> {
+        self.entries.get(self.cursor)
+    }
+
+    /// Call after processing the entry at the cursor. Implied entries may have
+    /// been appended during processing.
+    pub fn advance_cursor(&mut self) -> Result<(), TrailError> {
+        if self.next_pending().is_none() {
+            return Err(TrailError::NoPendingPropagation);
+        }
+        self.cursor += 1;
+        Ok(())
+    }
+
+    /// Start a level with an unassigned variable after draining the cursor.
+    pub fn decide(&mut self, literal: Literal) -> Result<(), TrailError> {
+        if self.next_pending().is_some() {
+            return Err(TrailError::PendingPropagation);
+        }
+        self.check_unassigned(&literal)?;
+        self.level_starts.push(self.entries.len());
+        self.append(literal, None);
+        Ok(())
+    }
+
+    /// Append an implication at the current level. The caller must establish
+    /// that the given clause is unit for this literal under the preceding trail.
+    pub fn imply(&mut self, literal: Literal, reason: ClauseId) -> Result<(), TrailError> {
+        self.check_unassigned(&literal)?;
+        if self.database.clause(reason).is_none() {
+            return Err(TrailError::UnknownReason);
+        }
+        self.append(literal, Some(reason));
+        Ok(())
+    }
+
+    /// Remove the last decision and its implications, even with pending work.
+    /// Keep any unprocessed entry in the retained prefix pending.
+    pub fn undo_level(&mut self) -> Result<(), TrailError> {
+        let Some(start) = self.level_starts.pop() else {
+            return Err(TrailError::AtRoot);
+        };
+        while self.entries.len() > start {
+            let entry = self.entries.pop().unwrap();
+            self.positions.remove(&entry.literal.variable);
+        }
+        self.cursor = self.cursor.min(start);
+        Ok(())
+    }
+
+    fn check_unassigned(&self, literal: &Literal) -> Result<(), TrailError> {
+        if literal.variable == 0 || literal.variable > self.database.variable_count() {
+            return Err(TrailError::VariableOutOfRange);
+        }
+        if self.positions.contains_key(&literal.variable) {
+            return Err(TrailError::AlreadyAssigned);
+        }
+        Ok(())
+    }
+
+    fn append(&mut self, literal: Literal, reason: Option<ClauseId>) {
+        self.positions.insert(literal.variable, self.entries.len());
+        self.entries.push(TrailEntry { literal, level: self.level_starts.len(), reason });
+    }
+}
+
+#[cfg(test)]
+mod tests;
