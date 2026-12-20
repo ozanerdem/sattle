@@ -60,26 +60,34 @@ In the example, a checker can verify a model with x false and z true
 without replaying the conflict. It still needs a value for y because
 Sattle requires a total assignment. A separate process will check the
 answer against the original input before the host publishes it.
-All three levels are proposals. The starter and the smoke test harness
-skip proofs. Building `//toolchain/smoke:smoke` checks a separate library
+The three levels describe the planned solver guarantees. The starter
+and the smoke test harness skip proofs. Building
+`//toolchain/smoke:smoke` checks a separate library
 whose total function returns its Boolean input. The
 [toolchain walkthrough](tasks/issue-8/WALKTHROUGH.md) shows how to
 exercise that proof and the runtime assertions independently.
 
 ### Level 1 — Check each answer against the original formula
 
-Use AnTT, Rattle’s proof language, to define the shared model. The original formula F
-contains a declared count n and a list of clauses. A literal pairs a
-variable in 1 through n with a sign. Validate the range before conversion,
-including the most negative signed integer. Zero terminates a clause.
-A ghost field records a proof that the index is positive without taking
-space at runtime. A separate contract relates the index to the formula’s
-upper bound n.
+The [shared AnTT semantics](../cnf/specs/Lib.antt) define a formula F as a
+declared count n and a list of clauses. A literal pairs a variable in
+1 through n with a sign. An assignment gives one Boolean to each declared
+variable, including any that never occur. A clause holds if any literal
+holds. A formula holds if every clause holds. An empty clause is false
+under every assignment, and a formula with zero clauses is true under
+every assignment. F entails a clause when every model of F satisfies it.
+Two formulas over the same declared range are equivalent when they have
+the same models.
 
-A model M assigns exactly one Boolean to every declared variable. A
-clause holds if any literal holds. A formula holds if every clause holds.
-Thus an empty clause fails and an empty conjunction succeeds. F entails
-a clause when every model of F satisfies it.
+The [literal conversion](../cnf/src/lib.rt) takes an already decoded
+`i64` and a declared count in 0 through `i64::MAX`. Its contract
+requires a successful result exactly when the mathematical magnitude is
+in 1 through n, with the original sign as the polarity. The function
+computes the magnitude as an unsigned integer, so even `i64::MIN` can
+be rejected by the range check. A ghost field proves that the returned
+index is positive without taking space at runtime. In DIMACS input, zero
+terminates a clause. The parser will handle that convention before
+passing nonzero tokens to the conversion.
 
 Prove two contracts over decoded inputs in Rattle using AnTT.
 

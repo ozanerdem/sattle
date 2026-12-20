@@ -1,0 +1,59 @@
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from std.Bool use Bool, not
+from std.HLevel use ⊥_prop
+from std.List use List, Mem, [], not-mem-nil
+from std.Logic use ∥∥₁_elim, ◌↔◌
+from std.Path use subst, ◌≡◌
+
+abbrev pub InRange : (count index : ℕ) → Type 0
+InRange count index = (0 < index) × (index ≤ count)
+
+pub record Variable (count : ℕ) : Type 0 where
+  pub index : ℕ
+  pub in_range : InRange count index
+
+pub record Literal (count : ℕ) : Type 0 where
+  pub variable : Variable count
+  pub negative : Bool
+
+abbrev pub Clause : ℕ → Type 0
+Clause count = List (Literal count)
+
+pub record Formula : Type 0 where
+  pub variable_count : ℕ
+  pub clauses : List (Clause variable_count)
+
+abbrev pub Assignment : ℕ → Type 0
+Assignment count = Variable count → Bool
+
+abbrev pub SatisfiesLiteral : {count : ℕ} → Assignment count → Literal count → Type 0
+SatisfiesLiteral assignment literal = assignment literal.variable ≡ not literal.negative
+
+abbrev pub SatisfiesClause : {count : ℕ} → Assignment count → Clause count → Type 0
+SatisfiesClause {count} assignment clause =
+  ∥ ((literal : Literal count) × Mem literal clause × SatisfiesLiteral assignment literal) ∥₁
+
+abbrev pub SatisfiesFormula : (formula : Formula) → Assignment formula.variable_count → Type 0
+SatisfiesFormula formula assignment =
+  (clause : Clause formula.variable_count) →
+    Mem clause formula.clauses → SatisfiesClause assignment clause
+
+abbrev pub EntailsClause : (formula : Formula) → Clause formula.variable_count → Type 0
+EntailsClause formula clause =
+  (assignment : Assignment formula.variable_count) →
+    SatisfiesFormula formula assignment → SatisfiesClause assignment clause
+
+abbrev pub Equivalent : Formula → Formula → Type 0
+Equivalent left right =
+  (same_range : left.variable_count ≡ right.variable_count) ×
+  ((assignment : Assignment left.variable_count) →
+    SatisfiesFormula left assignment ↔ SatisfiesFormula right (subst Assignment same_range assignment))
+
+pub no_clauses : (count : ℕ) (assignment : Assignment count) →
+  SatisfiesFormula (record { variable_count = count; clauses = [] }) assignment
+no_clauses count assignment clause member = absurd (not-mem-nil member)
+
+pub empty_clause : (formula : Formula) → Mem [] formula.clauses →
+  (assignment : Assignment formula.variable_count) → ¬ SatisfiesFormula formula assignment
+empty_clause formula member assignment satisfies =
+  ∥∥₁_elim (satisfies [] member) ⊥_prop (λ witness. not-mem-nil witness.1)

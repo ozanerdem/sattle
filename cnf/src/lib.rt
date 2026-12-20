@@ -1,0 +1,53 @@
+ghost {
+    from Rattle.core.specs.Numbers.Int use SomeIf, is_below, magnitude
+};
+
+const MAX_VARIABLE_COUNT: u64 = 9_223_372_036_854_775_807;
+
+#[derive(Copy, Clone)]
+pub struct BoundedLiteral {
+    index: u64,
+    negative: bool,
+    ghost positive_index: { 0 < index },
+}
+
+impl BoundedLiteral {
+    #[total]
+    pub fn index(self) -> u64
+        ensures { result ≡ self.index }
+    {
+        self.index
+    }
+
+    #[total]
+    pub fn is_negative(self) -> bool
+        ensures { result ≡ self.negative }
+    {
+        self.negative
+    }
+}
+
+/// Converts a decoded integer into a literal within the declared range.
+#[total]
+pub fn decode_literal(raw: i64, variable_count: u64) -> Option<BoundedLiteral>
+    ensures {
+        SomeIf result
+            ((variable_count ≤ types.MAX_VARIABLE_COUNT) × specs.InRange variable_count (magnitude raw))
+            (record { index = magnitude raw; negative = is_below raw (pos 0) })
+    }
+{
+    if variable_count > MAX_VARIABLE_COUNT {
+        return None;
+    }
+    let index = raw.unsigned_abs();
+    if index == 0 {
+        return None;
+    }
+    if index > variable_count {
+        return None;
+    }
+    Some(BoundedLiteral { index, negative: raw.is_negative() })
+}
+
+#[cfg(test)]
+mod tests;
