@@ -286,7 +286,7 @@ whose only clause requires variable 1 to be true.
 bazel build --jobs=1 //certificate:verified
 printf 'p cnf 1 1\n1 0\n' > example.cnf
 printf 's SATISFIABLE\nv 1 0\n' > example.cert
-bazel run --jobs=1 //certificate:check -- example.cnf example.cert
+bazel run --jobs=1 //certificate:check -- "$PWD/example.cnf" "$PWD/example.cert"
 ```
 
 The checker exits `0` for this model and writes nothing to stdout. Use

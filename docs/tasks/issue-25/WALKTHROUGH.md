@@ -14,6 +14,10 @@ library proof targets.
 bazel build --jobs=1 //certificate:verified
 ```
 
+Use absolute file paths with `bazel run` because Bazel starts the
+checker in its runfiles directory. When you run the checker executable
+directly, relative file paths resolve from your current directory.
+
 ## Check a total model
 
 This formula declares two variables and requires variable 1 to be true.
@@ -24,7 +28,7 @@ uses only variable 1.
 ```sh
 printf 'p cnf 2 1\n1 0\n' > example.cnf
 printf 's SATISFIABLE\nv 1 -2 0\n' > example.cert
-bazel run --jobs=1 //certificate:check -- example.cnf example.cert
+bazel run --jobs=1 //certificate:check -- "$PWD/example.cnf" "$PWD/example.cert"
 ```
 
 The checker exits `0`. If you change `1 0` in the formula to `-1 0` and
@@ -45,7 +49,7 @@ accepts the empty clause and exits `0`.
 ```sh
 printf 's UNSATISFIABLE\n1 0\n0\n' > four-binary.cert
 bazel run --jobs=1 //certificate:check -- \
-  docs/tasks/issue-13/fixtures/four-binary.cnf - < four-binary.cert
+  "$PWD/docs/tasks/issue-13/fixtures/four-binary.cnf" - < four-binary.cert
 ```
 
 ## Read the verdict
