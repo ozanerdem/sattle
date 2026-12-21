@@ -368,7 +368,11 @@ then run `python3 scripts/check_readme.py --write`. Follow the
   in the working solver. Loading and propagating after a decision reach
   unit closure or report a conflicting clause. Undo restores the preceding
   trail and keeps the current watch positions.
-- **Missing** — [Clause learning and proof logging](https://github.com/ozanerdem/sattle/issues/4).
+- **Implemented** — [First-UIP clause learning](docs/tasks/issue-14/WALKTHROUGH.md)
+  in the working engine. It checks each addition by reverse unit
+  propagation, jumps to the level where the learned clause forces an
+  assignment, and retains the clause across undo.
+- **Missing** — [Root conflict proof logging](https://github.com/ozanerdem/sattle/issues/15).
 - **Missing** — [Session methods and bounded search](https://github.com/ozanerdem/sattle/issues/5),
   the [solver CLI](https://github.com/ozanerdem/sattle/issues/6) and
   [strategy interaction tests](https://github.com/ozanerdem/sattle/issues/7).

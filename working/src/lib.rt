@@ -3,9 +3,9 @@
 //! Working clauses and assignments for the solver.
 
 use dimacs::{Literal, OriginalFormula};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-/// Index in the immutable working clause list for this database.
+/// Stable index in this database. Learning appends clauses.
 pub type ClauseId = usize;
 
 pub struct WorkingDatabase {
@@ -65,7 +65,15 @@ struct Watch {
     slot: usize,
 }
 
-/// Owns the trail and watches for a fixed working clause database.
+#[derive(Debug, PartialEq, Eq)]
+pub enum LearnError {
+    NoConflict,
+    RootConflict,
+    RejectedClause,
+    WorkspaceExhausted,
+}
+
+/// Owns the trail and watches for an append-only working clause database.
 pub struct Propagator {
     trail: WorkingState,
     // The two positions in each non-unit clause, indexed by clause ID.
@@ -78,24 +86,16 @@ pub struct Propagator {
 impl Propagator {
     /// Seed the root trail with units and propagate to closure or conflict.
     pub fn load(database: WorkingDatabase) -> (Self, Propagation) {
-        let mut watch_positions = Vec::new();
-        let mut watch_lists: HashMap<i64, Vec<Watch>> = HashMap::new();
-        for (id, clause) in database.clauses().iter().enumerate() {
-            watch_positions.push([0, 1]);
-            if clause.len() >= 2 {
-                for slot in 0..2 {
-                    watch_lists.entry(signed_literal(&clause[slot])).or_default()
-                        .push(Watch { clause: id, slot });
-                }
-            }
-        }
-
         let mut state = Self {
             trail: WorkingState::new(database),
-            watch_positions,
-            watch_lists,
+            watch_positions: Vec::new(),
+            watch_lists: HashMap::new(),
             conflict: None,
         };
+        for id in 0..state.trail.database().clauses().len() {
+            state.attach_watches(id);
+        }
+
         state.seed_units();
         let result = state.propagate();
         (state, result)
@@ -122,6 +122,32 @@ impl Propagator {
         Ok(())
     }
 
+    /// Learn from a pending conflict above root and return the new clause ID.
+    /// Jump to the highest level of the other literals (zero for a unit)
+    /// and enqueue the asserting literal with the new clause as its reason.
+    /// Propagation of the assertion is pending on return. Undo keeps the
+    /// learned clause and its watches. A reported error leaves state intact.
+    pub fn learn_from_conflict(&mut self) -> Result<ClauseId, LearnError> {
+        let conflict = self.conflict.ok_or(LearnError::NoConflict)?;
+        if self.trail.level_starts().is_empty() {
+            return Err(LearnError::RootConflict);
+        }
+
+        let (clause, jump_level) = self.trail.first_uip(conflict);
+        check_learned_clause(self.trail.database(), &clause)?;
+
+        while self.trail.level_starts().len() > jump_level {
+            self.trail.undo_level().unwrap();
+        }
+        let asserting = Literal { variable: clause[0].variable, negative: clause[0].negative };
+        let id = self.trail.database.clauses.len();
+        self.trail.database.clauses.push(clause);
+        self.attach_watches(id);
+        self.trail.imply(asserting, id).unwrap();
+        self.conflict = None;
+        Ok(id)
+    }
+
     /// Drain pending assignments, or stop at the first falsified clause.
     /// Count each completed trail entry and each watch inspected in this call.
     /// An entry interrupted by conflict stays pending until undo. A repeated
@@ -140,6 +166,17 @@ impl Propagator {
             }
         }
         Propagation { processed_literals: self.trail.cursor() - start, watch_visits, conflict: self.conflict }
+    }
+
+    fn attach_watches(&mut self, id: ClauseId) {
+        self.watch_positions.push([0, 1]);
+        let clause = self.trail.database().clause(id).unwrap();
+        if clause.len() >= 2 {
+            for slot in 0..2 {
+                self.watch_lists.entry(signed_literal(&clause[slot])).or_default()
+                    .push(Watch { clause: id, slot });
+            }
+        }
     }
 
     fn seed_units(&mut self) {
@@ -215,6 +252,21 @@ impl Propagator {
             self.watch_lists.insert(falsified, watches);
         }
         conflict
+    }
+}
+
+fn check_learned_clause(database: &WorkingDatabase, clause: &[Literal]) -> Result<(), LearnError> {
+    let count = database.variable_count();
+    let decode = |literal: &Literal| cnf::decode_literal(signed_literal(literal), count).unwrap();
+    let earlier: Vec<Vec<cnf::BoundedLiteral>> = database.clauses().iter()
+        .map(|clause| clause.iter().map(decode).collect()).collect();
+    let earlier_views: Vec<&[cnf::BoundedLiteral]> = earlier.iter()
+        .map(|clause| clause.as_slice()).collect();
+    let candidate: Vec<cnf::BoundedLiteral> = clause.iter().map(decode).collect();
+    match rup::check_clause(count, earlier_views.as_slice(), candidate.as_slice()) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(LearnError::RejectedClause),
+        Err(_) => Err(LearnError::WorkspaceExhausted),
     }
 }
 
@@ -335,6 +387,59 @@ impl WorkingState {
         }
         self.cursor = self.cursor.min(start);
         Ok(())
+    }
+
+    fn first_uip(&self, conflict: ClauseId) -> (Vec<Literal>, usize) {
+        let level = self.level_starts.len();
+        let start = self.level_starts[level - 1];
+        // All literals in the resolvent are false on this trail, so the
+        // variable identifies the literal and its polarity is unambiguous.
+        let mut variables = HashSet::new();
+        let mut at_level = 0;
+        for literal in self.database.clause(conflict).unwrap() {
+            variables.insert(literal.variable);
+            if self.assignment(literal.variable).unwrap().level == level {
+                at_level += 1;
+            }
+        }
+        for pivot in self.entries[start..].iter().rev() {
+            if at_level == 1 {
+                break;
+            }
+            if !variables.remove(&pivot.literal.variable) {
+                continue;
+            }
+            at_level -= 1;
+            let reason = self.database.clause(pivot.reason.unwrap()).unwrap();
+            // A reason only adds assignments from earlier on the trail.
+            for literal in reason {
+                if literal.variable != pivot.literal.variable && variables.insert(literal.variable)
+                    && self.assignment(literal.variable).unwrap().level == level
+                {
+                    at_level += 1;
+                }
+            }
+        }
+
+        // Reverse trail order puts the assertion first and the literal at
+        // the jump level second, which are the positions watched on insertion.
+        let mut clause = Vec::new();
+        let mut jump_level = 0;
+        for entry in self.entries.iter().rev() {
+            if variables.remove(&entry.literal.variable) {
+                if clause.len() == 1 {
+                    jump_level = entry.level;
+                }
+                clause.push(Literal {
+                    variable: entry.literal.variable,
+                    negative: !entry.literal.negative,
+                });
+                if variables.is_empty() {
+                    break;
+                }
+            }
+        }
+        (clause, jump_level)
     }
 
     fn check_unassigned(&self, literal: &Literal) -> Result<(), TrailError> {

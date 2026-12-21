@@ -173,6 +173,20 @@ fn replay(
     replay(variable_count, formula, trace, index + 1)
 }
 
+/// Checks one proposed clause by RUP against the preceding database.
+///
+/// Decode the database and clause against `variable_count` before calling.
+#[total]
+pub fn check_clause(
+    variable_count: u64,
+    preceding: Database<'_>,
+    clause: Clause<'_>,
+) -> Result<bool, WorkspaceExhausted>
+    ensures { result ≡ Ok true → specs.Entails preceding.now [] [] clause.now }
+{
+    check_addition(preceding, &[], clause, Vec::new(), variable_count)
+}
+
 /// Checks a trace against a formula. Decode both inputs against `variable_count`.
 /// Returns `Err(WorkspaceExhausted)` when allocation for partial assignments fails.
 #[total]
