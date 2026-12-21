@@ -178,10 +178,10 @@ impl Propagator {
         }
 
         let exhausted = |_| RefutationError::WorkspaceExhausted;
-        let formula = decode_clauses(original.clauses(), count).map_err(exhausted)?;
+        let formula = decode_clauses(original.clauses(), count, 0).map_err(exhausted)?;
         let learned = &database.clauses()[self.initial_clause_count..];
-        let mut trace = decode_clauses(learned, count).map_err(exhausted)?;
-        trace.try_push(Vec::new()).map_err(|_| RefutationError::WorkspaceExhausted)?;
+        let mut trace = decode_clauses(learned, count, 1).map_err(exhausted)?;
+        trace.push(Vec::new());
         let formula_views = collect_for_rup(formula.iter().map(|clause| clause.as_slice()))
             .map_err(exhausted)?;
         let trace_views = collect_for_rup(trace.iter().map(|clause| clause.as_slice()))
@@ -302,7 +302,7 @@ impl Propagator {
 fn check_learned_clause(database: &WorkingDatabase, clause: &[Literal]) -> Result<(), LearnError> {
     let count = database.variable_count();
     let exhausted = |_| LearnError::WorkspaceExhausted;
-    let earlier = decode_clauses(database.clauses(), count).map_err(exhausted)?;
+    let earlier = decode_clauses(database.clauses(), count, 0).map_err(exhausted)?;
     let earlier_views = collect_for_rup(earlier.iter().map(|clause| clause.as_slice()))
         .map_err(exhausted)?;
     let candidate = decode_clause(clause, count).map_err(exhausted)?;
@@ -316,9 +316,11 @@ fn check_learned_clause(database: &WorkingDatabase, clause: &[Literal]) -> Resul
 fn decode_clauses(
     clauses: &[Vec<Literal>],
     count: u64,
+    extra_capacity: usize,
 ) -> Result<Vec<Vec<cnf::BoundedLiteral>>, rup::WorkspaceExhausted> {
     let mut decoded = Vec::new();
-    decoded.try_reserve_exact(clauses.len()).map_err(|_| rup::WorkspaceExhausted)?;
+    decoded.try_reserve_exact(clauses.len() + extra_capacity)
+        .map_err(|_| rup::WorkspaceExhausted)?;
     for clause in clauses {
         decoded.push(decode_clause(clause.as_slice(), count)?);
     }
