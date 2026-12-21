@@ -35,7 +35,7 @@ rejects replay and a retry with the original formula succeeds twice.
 ## Reproduce the checks
 
 The verification snapshot matches implementation commit
-[`5298459e6a542ae2b04e886a8af65032c99b714c`](https://github.com/ozanerdem/sattle/commit/5298459e6a542ae2b04e886a8af65032c99b714c).
+[`6b372989e51e743745872f6d8e0d0f1a86f35d7d`](https://github.com/ozanerdem/sattle/commit/6b372989e51e743745872f6d8e0d0f1a86f35d7d).
 The guest source files matched the worktree's SHA-256 digests.
 
 Use the [pinned Linux toolchain](../issue-8/WALKTHROUGH.md#reuse-the-compiler-across-worktrees)
@@ -78,7 +78,8 @@ library. DRAT-trim gives a second implementation's verdict for the
 four-clause trace. The Rattle theorem establishes soundness of accepted
 decoded refutations. The engine, conversion and fixture driver run in
 unproved mode. The finalizer allocates space for the decoded formula,
-trace and slice views, and the checker separately allocates partial
-assignments. The finalizer reports allocation errors. The fixture runs
+trace and slice views. It reserves one slot for each learned clause and
+one for the empty clause before filling the trace. The checker allocates
+partial assignments. The finalizer reports allocation errors. The fixture runs
 exercise call-order and replay errors. Forced allocation failure and
 native stack use on larger inputs remain untested.
