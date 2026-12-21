@@ -336,8 +336,25 @@ pending propagation, which can report a new conflict.
 
 The [working-engine tests](tasks/issue-14/EVIDENCE.md) check entailment,
 the jump and the assertion separately. The general resolution proof
-and the mutable invariants belong to Level 2. The planned root
-refutation step will emit a final empty clause.
+and the mutable invariants belong to Level 2.
+
+### Produce a refutation from a root conflict
+
+Call `Propagator::refute_root_conflict` with the original formula used to
+load the engine after propagation reports a conflict at decision level
+zero. The initial clause count marks the start of the learned clauses
+in the working database. Undo and backjump retain the learned clauses in
+derivation order. Copy that suffix into a trace and append one empty clause.
+The empty clause belongs to the trace. Clause IDs, watches, and the trail
+retain their values.
+
+Before returning the trace, replay each addition by reverse unit
+propagation against the original decoded clauses and the additions
+already accepted. A missing conflict, conflict above level zero, rejected
+replay, or workspace allocation failure returns an error. The operation
+leaves the engine intact and can be called again with the original
+formula. The [root-conflict fixtures](tasks/issue-15/EVIDENCE.md) check
+refutations from loading and from propagation after learning.
 
 ## Evidence for a result
 
@@ -355,8 +372,9 @@ against its original DIMACS input with pinned DRAT-trim in forward,
 RUP-only mode. The suite includes a trace that passes the broader DRAT
 check and fails RUP. Checking one trace establishes a result for that
 input. The [Rattle soundness proof](tasks/issue-24/WALKTHROUGH.md)
-covers decoded formulas and traces. The planned solver integration will
-send its complete trace and original input to the standalone checker.
+covers decoded formulas and traces. The root-conflict integration test
+passes the engine's trace and original input to the standalone checker.
+Publishing the verdict through the solver CLI belongs to milestone E.
 
 **UNKNOWN** makes no satisfiability claim. Malformed input, failed output
 and failed validation are errors. Never reinterpret any of these as UNSAT.
@@ -371,7 +389,7 @@ earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) fo
 | --- | --- | --- |
 | A. Read DIMACS and check models | — | The [parser tests](tasks/issue-9/EVIDENCE.md) cover retained clauses and malformed input. The [CNF evidence](tasks/issue-23/EVIDENCE.md) covers shared semantics and bounded literal conversion. The [model evidence](tasks/issue-10/EVIDENCE.md) covers the model checker theorem, truth-table agreement and rejection of invalid candidates. |
 | B. Propagate and undo decisions | A | The [B1 tests](tasks/issue-11/EVIDENCE.md) check normalization and exact trail restoration after undo. The [B2 tests](tasks/issue-12/EVIDENCE.md) compare watched propagation with a full clause scan and check model preservation, conflicts, and reasons. |
-| C. Learn and certify | B2 for learning, A4 for the RUP proof | The [checker proof](tasks/issue-24/EVIDENCE.md) establishes soundness for decoded RUP refutations. The [learning tests](tasks/issue-14/EVIDENCE.md) cover the worked example and a jump over an unrelated decision. Root refutation logging still needs fixtures for contradictory units and all four binary sign combinations. |
+| C. Learn and certify | B2 for learning, A4 for the RUP proof | The [checker proof](tasks/issue-24/EVIDENCE.md) establishes soundness for decoded RUP refutations. The [learning tests](tasks/issue-14/EVIDENCE.md) cover the worked example and a jump over an unrelated decision. The [root-conflict tests](tasks/issue-15/EVIDENCE.md) replay emitted traces for an input empty clause, contradictory units, and all four binary sign combinations. |
 | D. Drive bounded search | A3, C3 | Run both strategies through the same session methods. Compare uninterrupted and sliced runs with identical decisions. Verify rejected requests preserve state and a forced stop yields UNKNOWN. |
 | E. Expose the solver CLI | D, standalone checker | Run SAT, UNSAT, stopped and malformed fixtures end to end. Check models and proofs outside the solver and document invocation and exit codes in the README. |
 | F. Exercise strategy interactions | D, standalone checker | Enumerate all subsets of the eight nonempty, non-tautological clauses over two variables without repeated variables. Compare completed runs to truth tables and replay seeded sequences including invalid requests. |

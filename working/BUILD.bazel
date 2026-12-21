@@ -1,4 +1,5 @@
-load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library", "rattle_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 rattle_library(
     name = "working",
@@ -16,4 +17,34 @@ rattle_test(
     size = "small",
     crate = ":working",
     proved = False,
+)
+
+rattle_binary(
+    name = "proof_fixture",
+    testonly = True,
+    root = "tests/proof_fixture.rt",
+    srcs = ["tests/proof_fixture.rt"],
+    deps = [":working", "//cnf", "//dimacs", "@rattle//library/std"],
+    proved = False,
+)
+
+sh_test(
+    name = "proof_check_test",
+    size = "small",
+    srcs = ["tests/proof_check_test.sh"],
+    args = [
+        "$(rootpath :proof_fixture)",
+        "$(rootpath //certificate:check)",
+        "$(rootpath tests/fixtures/empty-clause.cnf)",
+        "$(rootpath tests/fixtures/contradictory-units.cnf)",
+        "$(rootpath tests/fixtures/four-binary.cnf)",
+    ],
+    data = [
+        ":proof_fixture",
+        "//certificate:check",
+        "tests/fixtures/empty-clause.cnf",
+        "tests/fixtures/contradictory-units.cnf",
+        "tests/fixtures/four-binary.cnf",
+    ],
+    tags = ["runs_program"],
 )

@@ -10,6 +10,7 @@ rattle_binary(
         "@rattle//library/std",
     ],
     proved = False,
+    visibility = ["//working:__pkg__"],
 )
 
 # Building the unproved I/O wrapper alone does not schedule the library proofs.

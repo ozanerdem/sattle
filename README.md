@@ -372,7 +372,9 @@ then run `python3 scripts/check_readme.py --write`. Follow the
   in the working engine. It checks each addition by reverse unit
   propagation, jumps to the level where the learned clause forces an
   assignment, and retains the clause across undo.
-- **Missing** — [Root conflict proof logging](https://github.com/ozanerdem/sattle/issues/15).
+- **Implemented** — [Refutations for root conflicts](docs/tasks/issue-15/WALKTHROUGH.md).
+  The working engine returns the learned clauses in derivation order,
+  followed by the empty clause, after replay against the original formula.
 - **Missing** — [Session methods and bounded search](https://github.com/ozanerdem/sattle/issues/5),
   the [solver CLI](https://github.com/ozanerdem/sattle/issues/6) and
   [strategy interaction tests](https://github.com/ozanerdem/sattle/issues/7).
