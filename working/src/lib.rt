@@ -73,9 +73,18 @@ pub enum LearnError {
     WorkspaceExhausted,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum RefutationError {
+    NoConflict,
+    AboveRoot,
+    RejectedProof,
+    WorkspaceExhausted,
+}
+
 /// Owns the trail and watches for an append-only working clause database.
 pub struct Propagator {
     trail: WorkingState,
+    initial_clause_count: usize,
     // The two positions in each non-unit clause, indexed by clause ID.
     watch_positions: Vec<[usize; 2]>,
     // A list contains precisely the watches on its signed literal.
@@ -86,8 +95,10 @@ pub struct Propagator {
 impl Propagator {
     /// Seed the root trail with units and propagate to closure or conflict.
     pub fn load(database: WorkingDatabase) -> (Self, Propagation) {
+        let initial_clause_count = database.clauses().len();
         let mut state = Self {
             trail: WorkingState::new(database),
+            initial_clause_count,
             watch_positions: Vec::new(),
             watch_lists: HashMap::new(),
             conflict: None,
@@ -146,6 +157,39 @@ impl Propagator {
         self.trail.imply(asserting, id).unwrap();
         self.conflict = None;
         Ok(id)
+    }
+
+    /// Replay the learned clauses and a final empty clause against the original
+    /// formula used to load this engine. Requires a pending level-zero conflict.
+    /// Undo and backjump retain all learned clauses in derivation order.
+    /// Success and errors leave the engine intact, so the call can be repeated.
+    pub fn refute_root_conflict(
+        &self,
+        original: &OriginalFormula,
+    ) -> Result<Vec<Vec<cnf::BoundedLiteral>>, RefutationError> {
+        self.conflict.ok_or(RefutationError::NoConflict)?;
+        if !self.trail.level_starts().is_empty() {
+            return Err(RefutationError::AboveRoot);
+        }
+        let database = self.trail.database();
+        let count = original.variable_count();
+        if count != database.variable_count() {
+            return Err(RefutationError::RejectedProof);
+        }
+
+        let exhausted = |_| RefutationError::WorkspaceExhausted;
+        let formula = decode_clauses(original.clauses(), count).map_err(exhausted)?;
+        let learned = &database.clauses()[self.initial_clause_count..];
+        let mut trace = decode_clauses(learned, count).map_err(exhausted)?;
+        trace.try_push(Vec::new()).map_err(|_| RefutationError::WorkspaceExhausted)?;
+        let formula_views = collect_for_rup(formula.iter().map(|clause| clause.as_slice()))
+            .map_err(exhausted)?;
+        let trace_views = collect_for_rup(trace.iter().map(|clause| clause.as_slice()))
+            .map_err(exhausted)?;
+        match rup::check(count, formula_views.as_slice(), trace_views.as_slice()).map_err(exhausted)? {
+            true => Ok(trace),
+            false => Err(RefutationError::RejectedProof),
+        }
     }
 
     /// Drain pending assignments, or stop at the first falsified clause.
@@ -257,17 +301,47 @@ impl Propagator {
 
 fn check_learned_clause(database: &WorkingDatabase, clause: &[Literal]) -> Result<(), LearnError> {
     let count = database.variable_count();
-    let decode = |literal: &Literal| cnf::decode_literal(signed_literal(literal), count).unwrap();
-    let earlier: Vec<Vec<cnf::BoundedLiteral>> = database.clauses().iter()
-        .map(|clause| clause.iter().map(decode).collect()).collect();
-    let earlier_views: Vec<&[cnf::BoundedLiteral]> = earlier.iter()
-        .map(|clause| clause.as_slice()).collect();
-    let candidate: Vec<cnf::BoundedLiteral> = clause.iter().map(decode).collect();
+    let exhausted = |_| LearnError::WorkspaceExhausted;
+    let earlier = decode_clauses(database.clauses(), count).map_err(exhausted)?;
+    let earlier_views = collect_for_rup(earlier.iter().map(|clause| clause.as_slice()))
+        .map_err(exhausted)?;
+    let candidate = decode_clause(clause, count).map_err(exhausted)?;
     match rup::check_clause(count, earlier_views.as_slice(), candidate.as_slice()) {
         Ok(true) => Ok(()),
         Ok(false) => Err(LearnError::RejectedClause),
         Err(_) => Err(LearnError::WorkspaceExhausted),
     }
+}
+
+fn decode_clauses(
+    clauses: &[Vec<Literal>],
+    count: u64,
+) -> Result<Vec<Vec<cnf::BoundedLiteral>>, rup::WorkspaceExhausted> {
+    let mut decoded = Vec::new();
+    decoded.try_reserve_exact(clauses.len()).map_err(|_| rup::WorkspaceExhausted)?;
+    for clause in clauses {
+        decoded.push(decode_clause(clause.as_slice(), count)?);
+    }
+    Ok(decoded)
+}
+
+fn decode_clause(
+    clause: &[Literal],
+    count: u64,
+) -> Result<Vec<cnf::BoundedLiteral>, rup::WorkspaceExhausted> {
+    // The DIMACS decoder and the working trail bound literals by this count.
+    collect_for_rup(clause.iter().map(|literal| {
+        cnf::decode_literal(signed_literal(literal), count).unwrap()
+    }))
+}
+
+fn collect_for_rup<T>(
+    items: impl ExactSizeIterator<Item = T>,
+) -> Result<Vec<T>, rup::WorkspaceExhausted> {
+    let mut collected = Vec::new();
+    collected.try_reserve_exact(items.len()).map_err(|_| rup::WorkspaceExhausted)?;
+    collected.extend(items);
+    Ok(collected)
 }
 
 fn signed_literal(literal: &Literal) -> i64 {
