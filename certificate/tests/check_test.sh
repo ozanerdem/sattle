@@ -50,6 +50,8 @@ expect 'explicit terminal empty clause' 0 '' empty-clause.cnf candidate
 
 rejected='certificate rejected'
 malformed='malformed candidate'
+expect 'formula and model arguments reversed' 1 'malformed DIMACS input' model sat.cnf
+expect 'formula and proof arguments reversed' 1 'malformed DIMACS input' refutation unsat.cnf
 expect 'model against a second formula' 1 "$rejected" other.cnf model
 expect 'refutation against a second formula' 1 "$rejected" other.cnf refutation
 # The formula implies -1. Admitting 1 would make the empty clause pass.
