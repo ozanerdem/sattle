@@ -2,6 +2,12 @@
 
 The [approved execution plan](https://github.com/ozanerdem/sattle/issues/22#issuecomment-7939537290)
 starts from Sattle revision `642737eb8d16d5c7c540195e2300fbd67505905b`.
+The native run tested the implementation at
+`a9ddf4583fdf76ae691e0be8e5953f5cbf5bd413` in Ubuntu 24.04.5 LTS for
+Linux amd64 under Rosetta with Bazel 9.3.1. It used the pinned Rattle
+revision `3237c1496bb7566637d2bacf51c67d8c984d4e56` with compiler SHA-256
+`f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0`.
+
 The test module uses the SAT and UNSAT formulas from the existing
 restart tests. The interruption cases start with eight unassigned
 variables so one decision leaves the formula unfinished.
@@ -24,9 +30,15 @@ git diff --check
 
 ## Results
 
-A temporary Rust compatibility build passed all 36 working tests. The
-README check and all nine Python tests passed on macOS with DRAT-trim
-at revision `effa1dcce85c878236f8313133dff1a2b766cd7c`.
+The three Bazel targets passed. The working target passed all 36 tests.
+The existing certification matrix agreed with the truth table and
+passed standalone certificate checking for all 512 runs. The proof
+fixture target passed its acceptance and rejection cases. The strategy
+executable printed `Strategy examples passed`.
+
+README synchronization and `git diff --check` passed. All nine Python
+tests passed on macOS with DRAT-trim at revision
+`effa1dcce85c878236f8313133dff1a2b766cd7c`.
 
 The four seeds (0, 1, 22 and 42) exercise both test strategies on the
 two restart formulas. The 16 completed runs returned eight SAT and
@@ -46,9 +58,9 @@ a search that returns zero conflicts with a cumulative count of one.
 The injected mismatch reproduced on the original three-clause formula
 with seven calls and the reduced one-clause formula with two calls.
 Both traces report false at `value(1)` where the fresh session returns
-true. The [walkthrough](WALKTHROUGH.md#reduce-the-injected-mismatch)
-links the four saved files and shows how to compare them with the
-test output.
+true. The [walkthrough comparison](WALKTHROUGH.md#reduce-the-injected-mismatch)
+matched both saved CNFs and both saved traces byte for byte with the
+output from the native test.
 
 README updated — Current status links the replay tests and states the reduction demonstrated by the working-session fixture.
 
