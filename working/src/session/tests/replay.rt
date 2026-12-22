@@ -1,0 +1,575 @@
+use super::*;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Call {
+    Status,
+    Inspect,
+    Value(u64),
+    Search { decisions: u64, polarity: Polarity, first: Option<i32> },
+    Restart,
+    Stop,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Reply {
+    Status(Status),
+    View(View),
+    Value(Option<Option<bool>>),
+    Work(Work),
+    Stopped,
+    Rejected(SearchError),
+}
+
+impl Call {
+    fn execute(self, session: &mut Session) -> Reply {
+        match self {
+            Self::Status => Reply::Status(session.status()),
+            Self::Inspect => Reply::View(session.inspect()),
+            Self::Value(variable) => Reply::Value(session.value(variable)),
+            Self::Search { decisions, polarity, first } => {
+                match session.search(decisions, polarity, first) {
+                    Ok(work) => Reply::Work(work),
+                    Err(error) => Reply::Rejected(error),
+                }
+            }
+            Self::Restart => match session.restart() {
+                Ok(work) => Reply::Work(work),
+                Err(error) => Reply::Rejected(error),
+            },
+            Self::Stop => match session.stop() {
+                Ok(()) => Reply::Stopped,
+                Err(error) => Reply::Rejected(error),
+            },
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Step {
+    call: Call,
+    reply: Reply,
+    after: View,
+}
+
+fn new_session(cnf: &[u8], limit: Option<u64>) -> Session {
+    Session::load_with_limit(dimacs::decode(cnf.to_vec()).unwrap(), limit).unwrap()
+}
+
+fn boundary_error(session: &Session) -> Option<&'static str> {
+    let view = session.inspect();
+    let trail = session.engine.trail();
+    let entries = trail.entries();
+    let count = session.original.variable_count();
+    let levels = trail.level_starts();
+    if view.status != session.status() || view.can_search != (view.status == Status::Searching)
+        || view.assigned != entries.len() || view.level != levels.len()
+        || trail.cursor() > entries.len() || trail.positions.len() != entries.len()
+    {
+        return Some("inspection disagrees with session state");
+    }
+
+    let mut level = 0;
+    for (index, entry) in entries.iter().enumerate() {
+        let variable = entry.literal.variable;
+        let begins_level = levels.get(level) == Some(&index);
+        if begins_level {
+            level += 1;
+        }
+        if variable == 0 || variable > count || entry.level != level
+            || entry.reason.is_none() != begins_level
+            || trail.positions.get(&variable) != Some(&index)
+            || session.value(variable) != Some(Some(!entry.literal.negative))
+        {
+            return Some("trail position, decision level or assignment disagrees");
+        }
+        if let Some(reason) = entry.reason {
+            let Some(clause) = trail.database().clause(reason) else {
+                return Some("missing reason clause");
+            };
+            let mut contains_implication = false;
+            for literal in clause {
+                if signed_literal(literal) == signed_literal(&entry.literal) {
+                    contains_implication = true;
+                } else {
+                    let Some(position) = trail.positions.get(&literal.variable) else {
+                        return Some("reason contains an unassigned literal");
+                    };
+                    if *position >= index || entries[*position].literal.negative == literal.negative {
+                        return Some("reason was not unit at implication");
+                    }
+                }
+            }
+            if !contains_implication {
+                return Some("reason omits its implication");
+            }
+        }
+    }
+
+    if level != levels.len() || session.value(0).is_some() || session.value(count + 1).is_some() {
+        return Some("invalid level start or variable range");
+    }
+    for variable in 1..=count {
+        if session.value(variable).unwrap().is_some() != trail.positions.contains_key(&variable) {
+            return Some("value lookup disagrees with trail");
+        }
+    }
+
+    if view.status == Status::Unsat {
+        let Some(conflict) = session.engine.conflict else {
+            return Some("UNSAT has no conflict");
+        };
+        if view.level != 0 || !trail.database().clause(conflict).unwrap().iter()
+            .all(|literal| session.value(literal.variable) == Some(Some(literal.negative)))
+        {
+            return Some("UNSAT conflict is not a falsified root clause");
+        }
+    } else {
+        if view.status == Status::Failed || session.engine.conflict.is_some()
+            || trail.cursor() != entries.len()
+        {
+            return Some("session returned before reaching propagation closure");
+        }
+        for clause in trail.database().clauses() {
+            let mut satisfied = false;
+            let mut free = 0;
+            for literal in clause {
+                match session.value(literal.variable).unwrap() {
+                    Some(value) => satisfied |= value != literal.negative,
+                    None => free += 1,
+                }
+            }
+            if !satisfied && free < 2 {
+                return Some("full scan found a unit or false clause at closure");
+            }
+        }
+    }
+    if session.model().is_some() != (view.status == Status::Sat)
+        || session.refutation().is_some() != (view.status == Status::Unsat)
+    {
+        return Some("candidate does not match session status");
+    }
+    None
+}
+
+fn expected_rejection(call: Call, session: &Session) -> Option<SearchError> {
+    let view = session.inspect();
+    match call {
+        Call::Status | Call::Inspect | Call::Value(_) => None,
+        _ if !view.can_search => Some(SearchError::NotSearching),
+        Call::Restart if view.level == 0 => Some(SearchError::RestartAtRoot),
+        Call::Search { decisions: 0, .. } => Some(SearchError::ZeroDecisions),
+        Call::Search { first: Some(first), .. } => {
+            match session.value(i64::from(first).unsigned_abs()) {
+                None => Some(SearchError::InvalidFirstLiteral),
+                Some(Some(_)) => Some(SearchError::AssignedFirstLiteral),
+                Some(None) => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+fn checked_step(
+    session: &mut Session, call: Call, previous: &[Step], settings: Settings,
+) -> Step {
+    let before = snapshot(session);
+    let expected = expected_rejection(call, session);
+    let reply = call.execute(session);
+    let after = session.inspect();
+    let context = || format!("{settings:?}, call {call:?}, reply {reply:?}, after {after:?}, trace {previous:?}, CNF {}",
+        std::str::from_utf8(&before.original).unwrap());
+    match (&reply, expected) {
+        (Reply::Rejected(actual), Some(expected)) => {
+            assert_eq!(*actual, expected, "{}", context());
+            assert_eq!(snapshot(session), before, "{}", context());
+        }
+        (_, Some(error)) => panic!("expected {error:?}: {}", context()),
+        (Reply::Rejected(_), None) => panic!("unexpected rejection: {}", context()),
+        (Reply::Work(work), None) => {
+            let total = before.view.total;
+            assert_eq!(after.total, Work {
+                decisions: total.decisions.saturating_add(work.decisions),
+                propagations: total.propagations.saturating_add(work.propagations),
+                conflicts: total.conflicts.saturating_add(work.conflicts),
+                learned: total.learned.saturating_add(work.learned),
+            }, "{}", context());
+            match call {
+                Call::Search { decisions, .. } => assert!(work.decisions <= decisions, "{}", context()),
+                Call::Restart => {
+                    assert_eq!(work.decisions, 0, "{}", context());
+                    assert_eq!(after.level, 0, "{}", context());
+                    let settled = snapshot(session);
+                    let root_end = before.levels[0];
+                    assert_eq!(&settled.entries[..root_end], &before.entries[..root_end], "{}", context());
+                    assert!(settled.clauses.starts_with(&before.clauses), "{}", context());
+                }
+                _ => unreachable!(),
+            }
+        }
+        (Reply::Stopped, None) => {
+            assert_eq!(after.status, Status::Unknown, "{}", context());
+            assert!(!after.can_search, "{}", context());
+            assert_eq!(after.total, before.view.total, "{}", context());
+            let mut observed = snapshot(session);
+            observed.view = before.view;
+            assert_eq!(observed, before, "{}", context());
+        }
+        _ => assert_eq!(snapshot(session), before, "{}", context()),
+    }
+    assert_eq!(boundary_error(session), None, "{}", context());
+    Step { call, reply, after }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Settings {
+    strategy: TestStrategy,
+    slice: u64,
+    seed: u64,
+    request_limit: Option<u64>,
+}
+
+struct Recording {
+    settings: Settings,
+    session: Session,
+    initial: View,
+    steps: Vec<Step>,
+}
+
+impl Recording {
+    fn new(cnf: &[u8], settings: Settings) -> Self {
+        let session = new_session(cnf, settings.request_limit);
+        assert_eq!(boundary_error(&session), None, "at load: {settings:?} {cnf:?}");
+        Self { settings, initial: session.inspect(), session, steps: Vec::new() }
+    }
+
+    fn call(&mut self, call: Call) -> &Reply {
+        let step = checked_step(&mut self.session, call, &self.steps, self.settings);
+        self.steps.push(step);
+        &self.steps.last().unwrap().reply
+    }
+
+    fn after_termination(&mut self) {
+        self.call(Call::Status);
+        self.call(Call::Inspect);
+        self.call(Call::Value(1));
+        self.call(search(1, Polarity::Positive, None));
+        self.call(Call::Restart);
+        self.call(Call::Stop);
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Mismatch {
+    index: usize,
+    replayed: Reply,
+}
+
+fn replay(cnf: &[u8], recording: &Recording) -> Result<(), Mismatch> {
+    let mut session = new_session(cnf, recording.settings.request_limit);
+    assert_eq!(boundary_error(&session), None);
+    assert_eq!(session.inspect(), recording.initial);
+    for (index, expected) in recording.steps.iter().enumerate() {
+        let actual = checked_step(&mut session, expected.call, &recording.steps[..index], recording.settings);
+        if actual.reply != expected.reply {
+            return Err(Mismatch { index, replayed: actual.reply });
+        }
+        assert_eq!(actual.after, expected.after, "step {index}: {:?}", recording.steps);
+    }
+    assert_eq!(snapshot(&session), snapshot(&recording.session));
+    Ok(())
+}
+
+fn search(decisions: u64, polarity: Polarity, first: Option<i32>) -> Call {
+    Call::Search { decisions, polarity, first }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum TestStrategy {
+    Negative,
+    PositiveRestart,
+}
+
+impl TestStrategy {
+    fn polarity(self) -> Polarity {
+        match self {
+            Self::Negative => Polarity::Negative,
+            Self::PositiveRestart => Polarity::Positive,
+        }
+    }
+
+    fn requests_restart(self, work: Work, view: View) -> bool {
+        matches!(self, Self::PositiveRestart) && work.conflicts > 0 && view.can_search && view.level > 0
+    }
+}
+
+fn assert_answer(session: &Session) -> Status {
+    let count = session.original.variable_count();
+    let mut sat = false;
+    for assignment in 0..(1u64 << count) {
+        if session.original.clauses().iter().all(|clause| clause.iter().any(|literal| {
+            let value = assignment & (1 << (literal.variable - 1)) != 0;
+            value != literal.negative
+        })) {
+            sat = true;
+            break;
+        }
+    }
+    let expected = if sat { Status::Sat } else { Status::Unsat };
+    assert_eq!(session.status(), expected);
+    if sat {
+        assert!(session.original.check_model(session.model().unwrap()));
+    } else {
+        let checked = session.engine.refute_root_conflict(&session.original).unwrap();
+        let stored = session.refutation().unwrap();
+        assert_eq!(stored.len(), checked.len());
+        for (stored_clause, checked_clause) in stored.iter().zip(checked.iter()) {
+            assert_eq!(stored_clause.len(), checked_clause.len());
+            for (stored_literal, checked_literal) in stored_clause.iter().zip(checked_clause.iter()) {
+                assert_eq!(stored_literal.index(), checked_literal.index());
+                assert_eq!(stored_literal.is_negative(), checked_literal.is_negative());
+            }
+        }
+    }
+    expected
+}
+
+fn next_number(state: &mut u64) -> u64 {
+    // Fixed generator so the seeds identify the same schedules on every host.
+    *state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+    *state >> 32
+}
+
+fn generated_call(settings: Settings, state: &mut u64) -> Call {
+    let number = next_number(state);
+    let polarity = settings.strategy.polarity();
+    let variable = (number >> 8) % 8 + 1;
+    match number % 9 {
+        0 => Call::Inspect,
+        1 => Call::Status,
+        2 => Call::Value(variable),
+        3 => Call::Restart,
+        4 => search(0, polarity, None),
+        5 => search(settings.slice, polarity, Some(9)),
+        6 => search(settings.slice, polarity, Some(variable as i32)),
+        7 => search(settings.slice, polarity, Some(-(variable as i32))),
+        _ => search(settings.slice, polarity, None),
+    }
+}
+
+fn assert_replay(cnf: &[u8], recording: &Recording) {
+    assert_eq!(replay(cnf, recording), Ok(()), "{:?}, CNF {}, initial {:?}, trace {:?}",
+        recording.settings, std::str::from_utf8(cnf).unwrap(), recording.initial, recording.steps);
+}
+
+#[test]
+fn seeded_mixed_calls_replay_and_complete() {
+    for seed in [0, 1, 22, 42] {
+        for strategy in [TestStrategy::Negative, TestStrategy::PositiveRestart] {
+            let slice = seed % 2 + 1;
+            let settings = Settings { strategy, slice, seed, request_limit: None };
+            let polarity = strategy.polarity();
+            for (cnf, expected) in [(RESTART_SAT, Status::Sat), (RESTART_UNSAT, Status::Unsat)] {
+                let mut recording = Recording::new(cnf, settings);
+                assert_eq!(recording.call(Call::Restart), &Reply::Rejected(SearchError::RestartAtRoot));
+                assert_eq!(recording.call(search(0, polarity, None)), &Reply::Rejected(SearchError::ZeroDecisions));
+                assert_eq!(recording.call(search(slice, polarity, Some(9))),
+                    &Reply::Rejected(SearchError::InvalidFirstLiteral));
+
+                let mut random = seed;
+                for _ in 0..12 {
+                    let call = generated_call(settings, &mut random);
+                    if let Reply::Work(work) = recording.call(call) {
+                        let work = *work;
+                        if matches!(call, Call::Search { .. })
+                            && strategy.requests_restart(work, recording.session.inspect())
+                        {
+                            recording.call(Call::Restart);
+                        }
+                    }
+                }
+                if recording.session.status() == Status::Searching {
+                    recording.call(search(128, polarity, None));
+                }
+                assert_eq!(assert_answer(&recording.session), expected);
+                recording.after_termination();
+                assert_replay(cnf, &recording);
+            }
+        }
+    }
+}
+
+#[test]
+fn restart_uses_conflicts_from_the_current_search() {
+    let strategy = TestStrategy::PositiveRestart;
+    let settings = Settings { strategy, slice: 1, seed: 0, request_limit: None };
+    let mut recording = Recording::new(RESTART_SAT, settings);
+
+    // +3 learns -3 at root. +4 adds a new decision without another conflict.
+    let first = search(1, Polarity::Negative, Some(3));
+    assert!(matches!(recording.call(first), Reply::Work(work) if work.conflicts == 1));
+    assert_eq!(recording.call(Call::Value(3)), &Reply::Value(Some(Some(false))));
+    let second = search(1, Polarity::Negative, Some(4));
+    let Reply::Work(work) = recording.call(second) else { panic!("expected work"); };
+    let work = *work;
+    let view = recording.session.inspect();
+    assert!(view.can_search && view.level > 0);
+    assert_eq!(view.total.conflicts, 1);
+    assert_eq!(work.conflicts, 0);
+    assert!(!strategy.requests_restart(work, view));
+    assert_eq!(recording.call(Call::Value(4)), &Reply::Value(Some(Some(true))));
+
+    // A third slice conflicts above root, so the policy now requests restart.
+    let third = search(1, Polarity::Negative, Some(5));
+    let Reply::Work(work) = recording.call(third) else { panic!("expected work"); };
+    let work = *work;
+    assert!(strategy.requests_restart(work, recording.session.inspect()));
+    assert!(matches!(recording.call(Call::Restart), Reply::Work(_)));
+    assert_eq!(recording.session.inspect().level, 0);
+    recording.call(search(1, Polarity::Positive, Some(-4)));
+    assert_eq!(recording.call(Call::Value(4)), &Reply::Value(Some(Some(false))));
+    recording.call(search(8, Polarity::Negative, None));
+    assert_eq!(assert_answer(&recording.session), Status::Sat);
+    recording.after_termination();
+    assert_replay(RESTART_SAT, &recording);
+}
+
+#[test]
+fn intentional_interruptions_replay_without_certificates() {
+    let cnf = b"p cnf 8 0\n";
+    for seed in [0, 1, 22, 42] {
+        for request_limit in [None, Some(1)] {
+            let settings = Settings { strategy: TestStrategy::Negative, slice: 1, seed, request_limit };
+            let mut recording = Recording::new(cnf, settings);
+            let first = (next_number(&mut (seed + 1)) % 8 + 1) as i32;
+            recording.call(search(1, Polarity::Positive, Some(-first)));
+            if request_limit.is_none() {
+                assert_eq!(recording.call(Call::Stop), &Reply::Stopped);
+            }
+            assert_eq!(recording.session.status(), Status::Unknown);
+            assert_eq!(recording.session.value(first as u64), Some(Some(false)));
+            assert!(recording.session.model().is_none() && recording.session.refutation().is_none());
+            recording.after_termination();
+            assert_replay(cnf, &recording);
+        }
+    }
+}
+
+fn encode_cnf(variable_count: u64, clauses: &[Vec<i64>]) -> String {
+    let mut output = format!("p cnf {variable_count} {}\n", clauses.len());
+    for clause in clauses {
+        for literal in clause {
+            output.push_str(&format!("{literal} "));
+        }
+        output.push_str("0\n");
+    }
+    output
+}
+
+fn record_injected_mismatch(cnf: &[u8], calls: &[Call], settings: Settings) -> Recording {
+    let mut recording = Recording::new(cnf, settings);
+    for call in calls {
+        recording.call(*call);
+        let step = recording.steps.last_mut().unwrap();
+        if step.call == Call::Value(1) && step.reply == Reply::Value(Some(Some(true))) {
+            // Damage the recorded observation without changing the session.
+            step.reply = Reply::Value(Some(Some(false)));
+        }
+    }
+    recording
+}
+
+fn retains_mismatch(cnf: &[u8], calls: &[Call], settings: Settings) -> bool {
+    let recording = record_injected_mismatch(cnf, calls, settings);
+    match replay(cnf, &recording) {
+        Err(mismatch) => {
+            let expected = &recording.steps[mismatch.index];
+            assert_eq!(expected.call, Call::Value(1));
+            assert_eq!(expected.reply, Reply::Value(Some(Some(false))));
+            assert_eq!(mismatch.replayed, Reply::Value(Some(Some(true))));
+            true
+        }
+        Ok(()) => false,
+    }
+}
+
+fn reduce(cnf: &[u8], calls: &[Call], settings: Settings) -> (String, Vec<Call>) {
+    let original = dimacs::decode(cnf.to_vec()).unwrap();
+    let count = original.variable_count();
+    let mut clauses: Vec<Vec<i64>> = original.clauses().iter()
+        .map(|clause| clause.iter().map(signed_literal).collect()).collect();
+    let mut calls = calls.to_vec();
+
+    // Revisit both lists after a deletion. Removing a clause can make a
+    // previously necessary call redundant, and the reverse can also happen.
+    loop {
+        let size = clauses.len() + calls.len();
+        let mut index = 0;
+        while index < clauses.len() {
+            let mut smaller = clauses.clone();
+            smaller.remove(index);
+            let cnf = encode_cnf(count, &smaller);
+            if retains_mismatch(cnf.as_bytes(), &calls, settings) {
+                clauses = smaller;
+            } else {
+                index += 1;
+            }
+        }
+        let cnf = encode_cnf(count, &clauses);
+        let mut index = 0;
+        while index < calls.len() {
+            let mut smaller = calls.clone();
+            smaller.remove(index);
+            if retains_mismatch(cnf.as_bytes(), &smaller, settings) {
+                calls = smaller;
+            } else {
+                index += 1;
+            }
+        }
+        if size == clauses.len() + calls.len() {
+            return (cnf, calls);
+        }
+    }
+}
+
+fn render_trace(recording: &Recording) -> String {
+    let mut output = format!("{:?}\nInitial: {:?}\n", recording.settings, recording.initial);
+    for step in &recording.steps {
+        output.push_str(&format!("{:?} => {:?} | {:?}\n", step.call, step.reply, step.after));
+    }
+    output
+}
+
+#[test]
+fn injected_mismatch_reduces_cnf_and_calls() {
+    let settings = Settings {
+        strategy: TestStrategy::Negative,
+        slice: 1,
+        seed: 22,
+        request_limit: None,
+    };
+    let original = "p cnf 5 3\n-3 1 0\n4 5 0\n-4 5 0\n";
+    let polarity = settings.strategy.polarity();
+    let mut random = settings.seed;
+    let calls = [
+        Call::Inspect,
+        search(0, polarity, None),
+        Call::Value(next_number(&mut random) % 2 + 4),
+        search(settings.slice, polarity, Some(3)),
+        Call::Value(1),
+        Call::Stop,
+        Call::Inspect,
+    ];
+
+    assert!(retains_mismatch(original.as_bytes(), &calls, settings));
+    let (reduced, fewer_calls) = reduce(original.as_bytes(), &calls, settings);
+    assert!(retains_mismatch(reduced.as_bytes(), &fewer_calls, settings));
+    assert!(reduced.lines().count() < original.lines().count());
+    assert!(fewer_calls.len() < calls.len());
+
+    let full = record_injected_mismatch(original.as_bytes(), &calls, settings);
+    let small = record_injected_mismatch(reduced.as_bytes(), &fewer_calls, settings);
+    assert_eq!(reduced, "p cnf 5 1\n-3 1 0\n");
+    assert_eq!(&fewer_calls, &[search(1, Polarity::Negative, Some(3)), Call::Value(1)]);
+    println!("Original CNF\n{original}Original trace\n{}Reduced CNF\n{reduced}Reduced trace\n{}End replay fixture",
+        render_trace(&full), render_trace(&small));
+}

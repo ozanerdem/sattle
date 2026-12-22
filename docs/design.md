@@ -207,6 +207,13 @@ to `search`. A restart policy decides when to call `restart`. A strategy
 can combine both policies with other operations. Trace method arguments,
 observations, returned work and errors so another run can replay the calls.
 
+The [seeded session tests](tasks/issue-22/WALKTHROUGH.md) record calls and
+responses through bounded searches, restarts, and intentional stops. A fresh
+session runs the recorded calls in order. The test compares each response
+and session view with the recording. When deciding whether to restart,
+the test strategy uses the conflicts returned by the current search call.
+The cumulative conflict count also includes conflicts from earlier calls.
+
 The host loads the input with an optional request limit. It drives the
 default policy with `run_default` or passes a policy to `run_strategy`.
 The driver lends the [working policies](../working/src/strategy.rt)
@@ -427,7 +434,7 @@ earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) fo
 | C. Learn and certify | B2 for learning, A4 for the RUP proof | The [checker proof](tasks/issue-24/EVIDENCE.md) establishes soundness for decoded RUP refutations. The [learning tests](tasks/issue-14/EVIDENCE.md) cover the worked example and a jump over an unrelated decision. The [root-conflict tests](tasks/issue-15/EVIDENCE.md) replay emitted traces for an input empty clause, contradictory units, and all four binary sign combinations. |
 | D. Drive bounded search | A3, C3 | The [strategy tests](tasks/issue-18/EVIDENCE.md) run both policies through the same session methods and cover restart, request exhaustion and the last allowed request. The [bounded search tests](tasks/issue-16/EVIDENCE.md) compare uninterrupted and sliced runs with identical decisions. |
 | E. Expose the solver CLI | D, standalone checker | The [CLI tests](tasks/issue-19/EVIDENCE.md) exercise SAT, UNSAT, UNKNOWN, and errors, and recheck the emitted models and proof. The [README](../README.md#build-and-run-sattle) gives the invocation and exit codes. |
-| F. Exercise strategy interactions | D, standalone checker | The [two-variable matrix](tasks/issue-21/EVIDENCE.md) compares both strategies with truth tables on all 256 subsets of the eight unit and binary clauses and checks every certificate. Seeded replay, including invalid requests, remains planned. |
+| F. Exercise strategy interactions | D, standalone checker | The [two-variable matrix](tasks/issue-21/EVIDENCE.md) compares both strategies with truth tables on all 256 subsets of the eight unit and binary clauses and checks every certificate. The [seeded replay tests](tasks/issue-22/EVIDENCE.md) exercise invalid requests and terminal inspection, and preserve an injected mismatch while removing clauses and calls. |
 | G. Simplify before search | First release | Compare runs with and without preprocessing. Replay each addition and check models against the original input. |
 | H. Simplify between searches | G | Compare fixed and adaptive schedules through the same session methods. Check restart safety and proof continuity. |
 
