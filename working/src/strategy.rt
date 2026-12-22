@@ -1,0 +1,96 @@
+use super::{Polarity, SearchError, Session, Status, View, Work};
+
+/// The session operations available to a strategy.
+pub trait StrategySession {
+    fn status(&self) -> Status;
+    fn inspect(&self) -> View;
+    fn value(&self, variable: u64) -> Option<Option<bool>>;
+    fn search(
+        &mut self, decisions: u64, polarity: Polarity, first: Option<i32>,
+    ) -> Result<Work, SearchError>;
+    fn restart(&mut self) -> Result<Work, SearchError>;
+    fn stop(&mut self) -> Result<(), SearchError>;
+}
+
+/// A policy's borrow of the loaded session. Only its checked operations
+/// are exposed while the host retains ownership of the session.
+pub struct StrategyAccess<'a> {
+    session: &'a mut Session,
+}
+
+impl StrategySession for StrategyAccess<'_> {
+    fn status(&self) -> Status {
+        self.session.status()
+    }
+
+    fn inspect(&self) -> View {
+        self.session.inspect()
+    }
+
+    fn value(&self, variable: u64) -> Option<Option<bool>> {
+        self.session.value(variable)
+    }
+
+    fn search(
+        &mut self, decisions: u64, polarity: Polarity, first: Option<i32>,
+    ) -> Result<Work, SearchError> {
+        self.session.search(decisions, polarity, first)
+    }
+
+    fn restart(&mut self) -> Result<Work, SearchError> {
+        self.session.restart()
+    }
+
+    fn stop(&mut self) -> Result<(), SearchError> {
+        self.session.stop()
+    }
+}
+
+/// Run the default policy with the requested positive decision slice.
+pub fn run_default(session: &mut Session, slice: u64) -> Result<Status, SearchError> {
+    run_strategy(session, |session| negative_first(session, slice))
+}
+
+/// Drive a loaded session. Stop unfinished search on a normal policy return.
+pub fn run_strategy(
+    session: &mut Session,
+    strategy: impl FnOnce(&mut StrategyAccess<'_>) -> Result<(), SearchError>,
+) -> Result<Status, SearchError> {
+    strategy(&mut StrategyAccess { session })?;
+    if session.status() == Status::Searching {
+        session.stop()?;
+    }
+    Ok(session.status())
+}
+
+/// Request fixed slices with negative polarity and no restarts.
+pub fn negative_first<S: StrategySession>(session: &mut S, slice: u64) -> Result<(), SearchError> {
+    if slice == 0 {
+        return Err(SearchError::ZeroDecisions);
+    }
+    while session.status() == Status::Searching {
+        session.search(slice, Polarity::Negative, None)?;
+    }
+    Ok(())
+}
+
+/// Restart after a conflicting slice that leaves search above level zero.
+pub fn positive_restart<S: StrategySession>(
+    session: &mut S, mut slice: u64,
+) -> Result<(), SearchError> {
+    if slice == 0 {
+        return Err(SearchError::ZeroDecisions);
+    }
+    while session.status() == Status::Searching {
+        let work = session.search(slice, Polarity::Positive, None)?;
+        let after = session.inspect();
+        if work.conflicts > 0 && after.status == Status::Searching && after.level > 0 {
+            session.restart()?;
+            slice = slice.saturating_mul(2);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

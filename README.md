@@ -75,9 +75,9 @@ bazel run //:sattle -- --strategy positive-restart --slice 1 < example.cnf
 | `negative` | `x = false` | The first two clauses hold. The third forces `z = true`. |
 | `positive-restart` | `x = true` | The first two clauses force opposite values of `y`. The engine learns `¬x`, returns to level zero and forces `z = true`. |
 
-Both strategies reach the same point with `y` still free. Even though the
-positive strategy used its decision budget, the engine finished resolving
-the conflict. No restart is needed at level zero.
+Both strategies leave `y` free. The negative run stays at its first
+decision level. The positive run finishes resolving the conflict before
+returning and resumes from level zero.
 
 On the next request, either value of `y` completes a model. The expected
 output for the negative strategy is
@@ -91,16 +91,18 @@ You can check the proposed answer directly. The literal `-1` satisfies the first
 clauses and `3` satisfies the last. The value of `y` no longer matters, so the positive strategy can also return
 `v -1 2 3 0`.
 
-The [solver design](docs/design.md) also describes how Sattle will produce
-a checkable refutation for an unsatisfiable formula and return `UNKNOWN`
-if stopped before reaching a conclusion.
+The working library tests both runs and checks their models. See the
+[issue #18 evidence](docs/tasks/issue-18/EVIDENCE.md) for the requests,
+including what happens when the host runs out of requests.
 
-## How to write a strategy with the proposed API
+## How to write a strategy
 
-The [standalone example](examples/strategies/src/main.rt)
-uses Rattle’s `#![dialect(Rust)]` and defines a proposed API. Its scripted
-session checks the sequence of requests without solving a formula. After
-[bootstrapping Rattle](#build-the-starter), run
+The working library implements both policies over
+[`StrategySession`](working/src/strategy.rt). The driver lends each
+policy a handle to those operations. The
+[standalone example](examples/strategies/src/main.rt) calls its scripted
+trait `Session` and uses script-specific errors. It also shows proposed
+simplification operations. After [bootstrapping Rattle](#build-the-starter), run
 
 ```sh
 bazel run --jobs=1 //examples/strategies:strategies
@@ -154,12 +156,18 @@ pub fn negative_first<S: Session>(s: &mut S, slice: u64) -> Result<(), S::Error>
 ```
 <!-- readme:end strategy -->
 
-The function returns success or an error. The host reads the outcome
-from the session and checks any proposed answer. Under the proposed host
-operation limit, each accepted search, restart or simplification pass
-consumes one operation. If the last call finishes the problem, that
-conclusion takes precedence over the limit. Otherwise exhaustion ends
-the run with UNKNOWN.
+In the working library, both policies reject an initial slice of zero.
+The host can call `Session::load_with_limit` with a request limit, then
+use `run_default` for the negative-first policy or pass another policy to
+`run_strategy`. Each accepted search or restart uses one request. Root
+propagation and the last accepted request can still produce a checked
+conclusion. If the session is still searching when the limit reaches
+zero, it returns UNKNOWN.
+
+On a normal policy return, the host stops any unfinished search and
+reads the status from the session. The policy's error goes back to the
+caller. The session exposes a checked model for SAT and a replayed
+refutation for UNSAT.
 
 ### Decide whether to restart after a conflict
 
@@ -167,15 +175,17 @@ The second policy uses conflicts from the latest search. The working
 session accepts a restart only while searching above level zero. Restart
 keeps the level-zero assignments and their reasons, preserves the
 learned clauses in proof order, and reports the work spent settling
-propagation. After restarting, the policy doubles its budget without
-wrapping to zero.
+propagation. After a successful restart, the policy doubles the
+decision slice up to `u64::MAX`. If the search used the last request,
+the session reports UNKNOWN before the policy can request a restart.
 
 <!-- readme:start restart -->
 ```rust
 pub fn positive_restart<S: Session>(s: &mut S, mut slice: u64) -> Result<(), S::Error> {
     while s.status() == Status::Searching {
         let work = s.search(slice, Polarity::Positive, None)?;
-        if s.status() == Status::Searching && work.conflicts > 0 && s.inspect().level > 0 {
+        let after = s.inspect();
+        if work.conflicts > 0 && after.status == Status::Searching && after.level > 0 {
             s.restart()?;
             slice = slice.saturating_mul(2);
         }
@@ -185,9 +195,10 @@ pub fn positive_restart<S: Session>(s: &mut S, mut slice: u64) -> Result<(), S::
 ```
 <!-- readme:end restart -->
 
-In the CLI example the conflict returns the session to level zero, so
-the policy searches again. The scripted example also tests a search
-with budget 2 that ends above root, a restart and a search with budget 4.
+On the three-clause example above, the conflict returns the session to
+level zero, so the policy searches again. A separate engine fixture
+tests `search(2)`, `restart()` and `search(4)` after a conflict above
+level zero. See the [recorded requests and models](docs/tasks/issue-18/EVIDENCE.md).
 
 ### Combine preprocessing and inprocessing
 
@@ -395,6 +406,9 @@ then run `python3 scripts/check_readme.py --write`. Follow the
   Restart returns a searching session to level zero and preserves
   learned clauses and proof history. Stop ends search with UNKNOWN and
   keeps the session inspectable.
-- **Missing** — [Strategy clients and host operation limits](https://github.com/ozanerdem/sattle/issues/18),
-  the [solver CLI](https://github.com/ozanerdem/sattle/issues/6) and
+- **Implemented** — [Negative-first and positive-first strategies with a host request limit](docs/tasks/issue-18/WALKTHROUGH.md).
+  Both use the working session. The tests check models on the same
+  formula, exercise a restart above level zero, and cover exhaustion
+  and a conclusion on the last allowed request.
+- **Missing** — The [solver CLI](https://github.com/ozanerdem/sattle/issues/6) and
   [strategy interaction tests](https://github.com/ozanerdem/sattle/issues/7).
