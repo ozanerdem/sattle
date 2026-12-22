@@ -1,0 +1,207 @@
+use super::{LearnError, Propagation, Propagator, RefutationError, TrailError, WorkingDatabase, signed_literal};
+use dimacs::{Literal, OriginalFormula};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Polarity {
+    Negative,
+    Positive,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Searching,
+    Sat,
+    Unsat,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Work {
+    pub decisions: u64,
+    pub propagations: u64,
+    pub conflicts: u64,
+    pub learned: u64,
+}
+
+impl Work {
+    fn add(&mut self, other: Self) {
+        self.decisions = self.decisions.saturating_add(other.decisions);
+        self.propagations = self.propagations.saturating_add(other.propagations);
+        self.conflicts = self.conflicts.saturating_add(other.conflicts);
+        self.learned = self.learned.saturating_add(other.learned);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct View {
+    pub status: Status,
+    pub level: usize,
+    pub assigned: usize,
+    pub total: Work,
+    pub can_search: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum SearchError {
+    NotSearching,
+    ZeroDecisions,
+    InvalidFirstLiteral,
+    AssignedFirstLiteral,
+    Decision(TrailError),
+    Learning(LearnError),
+    Refutation(RefutationError),
+    RejectedModel,
+}
+
+enum Outcome {
+    Searching,
+    Sat { _model: Vec<i64> },
+    Unsat { _trace: Vec<Vec<cnf::BoundedLiteral>> },
+    Failed,
+}
+
+/// Owns the original formula, the working engine, and any checked candidate.
+pub struct Session {
+    original: OriginalFormula,
+    engine: Propagator,
+    outcome: Outcome,
+    total: Work,
+    // Every variable below this bound is assigned. A backjump resets it.
+    first_free: u64,
+}
+
+impl Session {
+    pub fn load(original: OriginalFormula) -> Result<Self, SearchError> {
+        let (engine, propagation) = Propagator::load(WorkingDatabase::from_original(&original));
+        let mut session = Self {
+            original,
+            engine,
+            outcome: Outcome::Searching,
+            total: Work::default(),
+            first_free: 1,
+        };
+        let mut work = Work::default();
+        session.settle(propagation, &mut work)?;
+        session.total = work;
+        Ok(session)
+    }
+
+    pub fn status(&self) -> Status {
+        match self.outcome {
+            Outcome::Searching => Status::Searching,
+            Outcome::Sat { .. } => Status::Sat,
+            Outcome::Unsat { .. } => Status::Unsat,
+            Outcome::Failed => Status::Failed,
+        }
+    }
+
+    pub fn inspect(&self) -> View {
+        let trail = self.engine.trail();
+        let status = self.status();
+        View {
+            status,
+            level: trail.level_starts().len(),
+            assigned: trail.entries().len(),
+            total: self.total,
+            can_search: status == Status::Searching,
+        }
+    }
+
+    /// Return None for an invalid variable and Some(None) for a free variable.
+    pub fn value(&self, variable: u64) -> Option<Option<bool>> {
+        if variable == 0 || variable > self.original.variable_count() {
+            return None;
+        }
+        Some(self.engine.trail().assignment(variable).map(|entry| !entry.literal.negative))
+    }
+
+    /// Run at most `decisions` new decisions. Propagate and resolve conflicts
+    /// before comparing the next decision with the limit.
+    pub fn search(
+        &mut self, decisions: u64, polarity: Polarity, first: Option<i32>,
+    ) -> Result<Work, SearchError> {
+        if self.status() != Status::Searching {
+            return Err(SearchError::NotSearching);
+        }
+        if decisions == 0 {
+            return Err(SearchError::ZeroDecisions);
+        }
+        let first = match first {
+            Some(raw) => {
+                let literal = cnf::decode_literal(i64::from(raw), self.original.variable_count())
+                    .ok_or(SearchError::InvalidFirstLiteral)?;
+                let variable = literal.index();
+                if self.engine.trail().assignment(variable).is_some() {
+                    return Err(SearchError::AssignedFirstLiteral);
+                }
+                Some(Literal { variable, negative: literal.is_negative() })
+            }
+            None => None,
+        };
+
+        let mut work = Work::default();
+        let result = self.search_validated(decisions, polarity, first, &mut work);
+        self.total.add(work);
+        if result.is_err() {
+            self.outcome = Outcome::Failed;
+        }
+        result.map(|()| work)
+    }
+
+    fn search_validated(
+        &mut self, decisions: u64, polarity: Polarity, mut first: Option<Literal>, work: &mut Work,
+    ) -> Result<(), SearchError> {
+        while work.decisions < decisions && self.status() == Status::Searching {
+            let literal = match first.take() {
+                Some(literal) => literal,
+                None => {
+                    let trail = self.engine.trail();
+                    while trail.assignment(self.first_free).is_some() {
+                        self.first_free += 1;
+                    }
+                    Literal { variable: self.first_free, negative: polarity == Polarity::Negative }
+                }
+            };
+            self.engine.decide(literal).map_err(SearchError::Decision)?;
+            work.decisions += 1;
+            let propagation = self.engine.propagate();
+            self.settle(propagation, work)?;
+        }
+        Ok(())
+    }
+
+    fn settle(&mut self, mut propagation: Propagation, work: &mut Work) -> Result<(), SearchError> {
+        loop {
+            work.propagations = work.propagations.saturating_add(propagation.processed_literals as u64);
+            if propagation.conflict.is_none() {
+                break;
+            }
+
+            work.conflicts = work.conflicts.saturating_add(1);
+            if self.engine.trail().level_starts().is_empty() {
+                let trace = self.engine.refute_root_conflict(&self.original)
+                    .map_err(SearchError::Refutation)?;
+                self.outcome = Outcome::Unsat { _trace: trace };
+                return Ok(());
+            }
+
+            self.engine.learn_from_conflict().map_err(SearchError::Learning)?;
+            work.learned = work.learned.saturating_add(1);
+            self.first_free = 1;
+            propagation = self.engine.propagate();
+        }
+
+        let entries = self.engine.trail().entries();
+        if entries.len() as u64 == self.original.variable_count() {
+            let model: Vec<i64> = entries.iter().map(|entry| signed_literal(&entry.literal)).collect();
+            if !self.original.check_model(&model) {
+                return Err(SearchError::RejectedModel);
+            }
+            self.outcome = Outcome::Sat { _model: model };
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;
