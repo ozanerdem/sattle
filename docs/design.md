@@ -241,25 +241,37 @@ propagation and checks any model or refutation it reaches.
 | `status()`, `inspect()` | Any initialized session | Return status, level, assigned count, cumulative work and whether search is available. |
 | `value(variable)` | Any initialized session | Look up a variable from the original range. `Some(None)` means it is free and `None` means the index is outside that range. |
 | `search(decisions, polarity, first)` | Searching session and positive decision limit | Continue from the current trail for at most that many new decisions. An optional signed first literal must be in range and unassigned. Each other decision uses the lowest free variable and the requested polarity. |
-| Proposed `restart()` | Unfinished session above level zero | Drop all positive levels, retain root implications, learned clauses and proof history, then propagate to closure. |
-| Proposed `stop()` | Unfinished session | Return UNKNOWN and end the session. |
+| `restart()` | Searching session above level zero | Drop all positive levels. Keep root implications, their reasons and learned clauses in derivation order. Settle propagation and return the work for this request. |
+| `stop()` | Searching session at any level | Set `Status::Unknown` with zero additional work. Keep the engine state available for inspection. |
 
-Invalid search requests return an error before changing the trail, watches,
-learned clauses, candidate or counters. Each successful search returns its
-own counts of decisions, conflicts, learned clauses and fully processed
-trail entries. Work spent on root propagation and conflict detection during
-load goes into the cumulative totals. The counters saturate at the maximum
-`u64` value.
+At level zero, `restart()` returns `RestartAtRoot` while the session
+is searching. After SAT, UNSAT, UNKNOWN or failure, search, restart and
+stop return `NotSearching`. Rejected requests leave the trail, watches,
+learned clauses, candidate and counters intact. Inspection remains
+available after every outcome.
+
+Each successful search or restart returns its own counts of decisions,
+conflicts, learned clauses and fully processed trail entries. The session
+adds these counts to its cumulative totals, along with work spent on root
+propagation and conflict detection during load. The counters saturate at
+the maximum `u64` value.
 
 A decision limit controls branching only. Finish conflict analysis,
 backtracking, assertion and any further propagation before returning.
 A total model checked against the original formula or a root refutation
 that passes replay takes precedence over budget exhaustion. These are
 internal candidates for the host to certify. If the engine or a check
-fails during search, the call returns an error and the session reports
+fails during search or restart, the call returns an error and the session reports
 `Failed` with search disabled. A session that reaches the decision limit at
 propagation closure while still searching can resume from its current trail
 and learned clauses.
+
+Restart reuses the learned clause database and its watch lists. It
+removes the assignments above level zero and repairs the propagation
+cursor through the existing undo operation. A later search can choose a
+variable released by the restart. See the
+[restart and stop walkthrough](tasks/issue-17/WALKTHROUGH.md) for the
+tested request sequences and replayed refutation.
 
 A strategy can waste time by restarting repeatedly. The proposed host
 counts each accepted search, restart or simplification pass against its

@@ -2,6 +2,8 @@ use super::*;
 use std::collections::HashMap;
 
 const SHARED: &[u8] = b"p cnf 3 3\n-1 2 0\n-1 -2 0\n1 3 0\n";
+const RESTART_SAT: &[u8] = b"p cnf 8 6\n1 0\n-1 2 0\n-3 4 0\n-3 -4 0\n-4 -5 6 0\n-4 -5 -6 0\n";
+const RESTART_UNSAT: &[u8] = b"p cnf 8 10\n1 0\n-1 2 0\n-3 4 0\n-3 -4 0\n-4 -5 6 0\n-4 -5 -6 0\n7 8 0\n7 -8 0\n-7 8 0\n-7 -8 0\n";
 
 fn load(bytes: &[u8]) -> Session {
     Session::load(dimacs::decode(bytes.to_vec()).unwrap()).unwrap()
@@ -106,6 +108,7 @@ struct Snapshot {
     positions: HashMap<u64, usize>,
     cursor: usize,
     conflict: Option<usize>,
+    initial_clause_count: usize,
     clauses: Vec<Vec<i64>>,
     watch_positions: Vec<[usize; 2]>,
     watches: HashMap<i64, Vec<(usize, usize)>>,
@@ -124,12 +127,10 @@ fn snapshot(session: &Session) -> Snapshot {
             (signed_literal(&entry.literal), entry.level, entry.reason)
         }).collect(),
         levels: trail.level_starts().to_vec(),
-        positions: trail.entries().iter().map(|entry| {
-            let variable = entry.literal.variable;
-            (variable, *trail.positions.get(&variable).unwrap())
-        }).collect(),
+        positions: trail.positions.clone(),
         cursor: trail.cursor(),
         conflict: engine.conflict,
+        initial_clause_count: engine.initial_clause_count,
         clauses: trail.database().clauses().iter().map(|clause| {
             clause.iter().map(signed_literal).collect()
         }).collect(),
@@ -167,6 +168,109 @@ fn assert_rejects_after_terminal(session: &mut Session) {
     let before = snapshot(session);
     assert_eq!(session.search(1, Polarity::Positive, None), Err(SearchError::NotSearching));
     assert_eq!(snapshot(session), before);
+    assert_eq!(session.restart(), Err(SearchError::NotSearching));
+    assert_eq!(snapshot(session), before);
+    assert_eq!(session.stop(), Err(SearchError::NotSearching));
+    assert_eq!(snapshot(session), before);
+}
+
+fn restart_after_learning(session: &mut Session) {
+    session.search(1, Polarity::Positive, None).unwrap();
+    let root = snapshot(session);
+    assert_eq!(root.entries, vec![(1, 0, Some(0)), (2, 0, Some(1)),
+        (-3, 0, Some(root.initial_clause_count))]);
+
+    session.search(2, Polarity::Positive, None).unwrap();
+    session.search(1, Polarity::Positive, None).unwrap();
+    let before = snapshot(session);
+    assert_eq!(before.view.level, 2);
+    assert_eq!(decisions(session), vec![4, 6]);
+    assert_eq!(&before.clauses[before.initial_clause_count..], &[vec![-3], vec![-5, -4]]);
+
+    assert_eq!(session.restart().unwrap(), Work::default());
+    let after = snapshot(session);
+    assert_eq!(after.view, View {
+        status: Status::Searching, level: 0, assigned: 3, total: before.view.total, can_search: true,
+    });
+    assert_eq!(after.entries, root.entries);
+    assert_eq!(after.positions, root.positions);
+    assert!(after.levels.is_empty());
+    assert_eq!(after.cursor, after.entries.len());
+    assert_eq!(after.conflict, None);
+    assert_eq!(after.initial_clause_count, before.initial_clause_count);
+    assert_eq!(after.clauses, before.clauses);
+    assert!(session.engine.trail().next_pending().is_none());
+    for clause in session.engine.trail().database().clauses() {
+        let mut satisfied = false;
+        let mut free = 0;
+        for literal in clause {
+            match session.value(literal.variable).unwrap() {
+                Some(value) => satisfied |= value != literal.negative,
+                None => free += 1,
+            }
+        }
+        assert!(satisfied || free >= 2);
+    }
+}
+
+#[test]
+fn restart_preserves_root_and_resumes_at_the_lowest_free_variable() {
+    let mut session = load(RESTART_SAT);
+    restart_after_learning(&mut session);
+    session.search(1, Polarity::Negative, None).unwrap();
+    assert_eq!(decisions(&session), vec![-4]);
+    session.search(8, Polarity::Negative, None).unwrap();
+    assert_eq!(session.status(), Status::Sat);
+    let model = model(&session).unwrap();
+    assert_eq!(model, &[1, 2, -3, -4, -5, -6, -7, -8]);
+    assert!(session.original.check_model(model));
+}
+
+#[test]
+fn refutation_replays_learned_clauses_across_restart() {
+    let mut session = load(RESTART_UNSAT);
+    restart_after_learning(&mut session);
+    session.search(8, Polarity::Negative, None).unwrap();
+    assert_eq!(session.status(), Status::Unsat);
+    assert_eq!(trace(&session), Some(vec![vec![-3], vec![-5, -4], vec![7], vec![]]));
+    // Producing the trace replays each addition against the original formula.
+    assert_eq!(session.engine.refute_root_conflict(&session.original).unwrap().len(), 4);
+    assert_rejects_after_terminal(&mut session);
+}
+
+#[test]
+fn restart_at_root_is_rejected_without_preventing_search() {
+    let mut session = load(SHARED);
+    session.search(1, Polarity::Positive, None).unwrap();
+    let before = snapshot(&session);
+    assert_eq!(session.restart(), Err(SearchError::RestartAtRoot));
+    assert_eq!(snapshot(&session), before);
+    session.search(1, Polarity::Positive, None).unwrap();
+    assert_eq!(session.status(), Status::Sat);
+}
+
+#[test]
+fn stop_keeps_root_and_above_root_sessions_inspectable() {
+    for above_root in [false, true] {
+        let mut session = load(RESTART_SAT);
+        session.search(1, Polarity::Positive, None).unwrap();
+        if above_root {
+            session.search(2, Polarity::Positive, None).unwrap();
+        }
+        let mut expected = snapshot(&session);
+        expected.view.status = Status::Unknown;
+        expected.view.can_search = false;
+
+        assert_eq!(session.stop(), Ok(()));
+        assert_eq!(session.status(), Status::Unknown);
+        assert_eq!(session.inspect(), expected.view);
+        assert_eq!(session.value(3), Some(Some(false)));
+        assert_eq!(session.value(4), Some(if above_root { Some(true) } else { None }));
+        assert_eq!(session.value(8), Some(None));
+        assert_eq!(session.value(9), None);
+        assert_eq!(snapshot(&session), expected);
+        assert_rejects_after_terminal(&mut session);
+    }
 }
 
 #[test]

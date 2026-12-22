@@ -13,6 +13,7 @@ pub enum Status {
     Sat,
     Unsat,
     Failed,
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -44,6 +45,7 @@ pub struct View {
 #[derive(Debug, PartialEq, Eq)]
 pub enum SearchError {
     NotSearching,
+    RestartAtRoot,
     ZeroDecisions,
     InvalidFirstLiteral,
     AssignedFirstLiteral,
@@ -58,6 +60,7 @@ enum Outcome {
     Sat { _model: Vec<i64> },
     Unsat { _trace: Vec<Vec<cnf::BoundedLiteral>> },
     Failed,
+    Unknown,
 }
 
 /// Owns the original formula, the working engine, and any checked candidate.
@@ -66,7 +69,7 @@ pub struct Session {
     engine: Propagator,
     outcome: Outcome,
     total: Work,
-    // Every variable below this bound is assigned. A backjump resets it.
+    // Every variable below this bound is assigned. Removing levels resets it.
     first_free: u64,
 }
 
@@ -92,6 +95,7 @@ impl Session {
             Outcome::Sat { .. } => Status::Sat,
             Outcome::Unsat { .. } => Status::Unsat,
             Outcome::Failed => Status::Failed,
+            Outcome::Unknown => Status::Unknown,
         }
     }
 
@@ -141,6 +145,41 @@ impl Session {
 
         let mut work = Work::default();
         let result = self.search_validated(decisions, polarity, first, &mut work);
+        self.finish_request(result, work)
+    }
+
+    /// Return a searching session above root to level zero and settle propagation.
+    /// The root trail and learned clauses in proof order survive the restart.
+    pub fn restart(&mut self) -> Result<Work, SearchError> {
+        if self.status() != Status::Searching {
+            return Err(SearchError::NotSearching);
+        }
+        let levels = self.engine.trail().level_starts().len();
+        if levels == 0 {
+            return Err(SearchError::RestartAtRoot);
+        }
+
+        for _ in 0..levels {
+            // Each undo removes one of the levels counted above.
+            self.engine.undo_level().unwrap();
+        }
+        self.first_free = 1;
+        let mut work = Work::default();
+        let propagation = self.engine.propagate();
+        let result = self.settle(propagation, &mut work);
+        self.finish_request(result, work)
+    }
+
+    /// End an unfinished session with Unknown and keep its state inspectable.
+    pub fn stop(&mut self) -> Result<(), SearchError> {
+        if self.status() != Status::Searching {
+            return Err(SearchError::NotSearching);
+        }
+        self.outcome = Outcome::Unknown;
+        Ok(())
+    }
+
+    fn finish_request(&mut self, result: Result<(), SearchError>, work: Work) -> Result<Work, SearchError> {
         self.total.add(work);
         if result.is_err() {
             self.outcome = Outcome::Failed;

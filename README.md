@@ -118,9 +118,10 @@ read-only `View` includes cumulative work, status, the current decision
 level, the number assigned and whether search is available.
 `value(3)` returns `Some(Some(true))` when variable 3 is true,
 `Some(None)` while it is free and `None` if its index is outside the
-declared range. The working engine implements these observations and
-bounded search. The sample trait also shows the proposed restart and
-stop methods.
+declared range. The working session implements these observations,
+bounded search, restart and stop. Calling `stop()` while searching sets
+`Status::Unknown` with zero additional work. You can still inspect the
+session. It rejects further search, restart and stop requests.
 
 <!-- readme:start session -->
 ```rust
@@ -154,16 +155,20 @@ pub fn negative_first<S: Session>(s: &mut S, slice: u64) -> Result<(), S::Error>
 <!-- readme:end strategy -->
 
 The function returns success or an error. The host reads the outcome
-from the session and checks any proposed answer. The session counts each accepted search, restart or simplification
-pass against the host’s limit. If the last call finishes the problem,
-that conclusion takes precedence over the limit. Otherwise exhaustion
-ends the run with UNKNOWN.
+from the session and checks any proposed answer. Under the proposed host
+operation limit, each accepted search, restart or simplification pass
+consumes one operation. If the last call finishes the problem, that
+conclusion takes precedence over the limit. Otherwise exhaustion ends
+the run with UNKNOWN.
 
 ### Decide whether to restart after a conflict
 
-The second policy uses conflicts from the latest search. A restart
-makes sense here only if some decisions remain above level zero.
-After restarting, the policy doubles its budget without wrapping to zero.
+The second policy uses conflicts from the latest search. The working
+session accepts a restart only while searching above level zero. Restart
+keeps the level-zero assignments and their reasons, preserves the
+learned clauses in proof order, and reports the work spent settling
+propagation. After restarting, the policy doubles its budget without
+wrapping to zero.
 
 <!-- readme:start restart -->
 ```rust
@@ -386,6 +391,10 @@ then run `python3 scripts/check_readme.py --write`. Follow the
   A strategy can inspect assignments and request a decision slice. The
   session finishes propagation and conflict handling before returning and
   checks terminal candidates against the original formula.
-- **Missing** — [Restart, stop and strategy clients](https://github.com/ozanerdem/sattle/issues/5),
+- **Implemented** — [Session restart and stop](docs/tasks/issue-17/WALKTHROUGH.md).
+  Restart returns a searching session to level zero and preserves
+  learned clauses and proof history. Stop ends search with UNKNOWN and
+  keeps the session inspectable.
+- **Missing** — [Strategy clients and host operation limits](https://github.com/ozanerdem/sattle/issues/18),
   the [solver CLI](https://github.com/ozanerdem/sattle/issues/6) and
   [strategy interaction tests](https://github.com/ozanerdem/sattle/issues/7).
