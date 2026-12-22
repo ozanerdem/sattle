@@ -40,7 +40,9 @@ With one allowed request, the same policy ends with UNKNOWN at level 1
 immediately after search. With two requests, it ends with UNKNOWN at
 level 0 immediately after restart. A scripted session verifies the
 same request order and checks that doubling a slice above half of
-`u64::MAX` saturates at the maximum.
+`u64::MAX` saturates at the maximum. The scripted default makes two
+negative searches of size 2 even when the first reports an above-root
+conflict.
 
 A zero request limit allows root propagation and preserves a root SAT
 or UNSAT conclusion. An unfinished load becomes UNKNOWN. A separate
@@ -55,7 +57,7 @@ searching.
 ## Reproduce the checks
 
 Implementation revision
-[`235b9944a486f40e2a89ad222f0202106b726d52`](https://github.com/ozanerdem/sattle/commit/235b9944a486f40e2a89ad222f0202106b726d52).
+[`e8b509074accca56db2d24ac02a246c823bc0496`](https://github.com/ozanerdem/sattle/commit/e8b509074accca56db2d24ac02a246c823bc0496).
 The changed Rattle files in the Linux test directory matched that
 revision's sources by SHA-256. The checks ran with Bazel 9.3.1 under
 amd64 Linux in Docker on macOS. Use the [pinned Rattle toolchain](../issue-8/WALKTHROUGH.md#reuse-the-compiler-across-worktrees)
@@ -72,7 +74,7 @@ bazel test --jobs=1 //working:working_test //working:proof_check_test --test_out
 bazel run --jobs=1 //examples/strategies:strategies
 ```
 
-The working suite passed 31 tests. The separate proof target passed its
+The working suite passed 32 tests. The separate proof target passed its
 existing engine fixtures. The Rattle example printed
 `Strategy examples passed`, and the Rust-compatible example also passed.
 All nine Python tests passed with the pinned checker. README generation,
