@@ -1,6 +1,150 @@
 #![dialect(Rust)]
 
+use std::env;
+use std::ffi::OsString;
+use std::fs::File;
+use std::io::{self, Write};
+use std::path::Path;
+
+use dimacs::{LoadError, OriginalFormula};
+use working::{Session, Status, negative_first, positive_restart, run_strategy};
+
+const USAGE: &str = "usage: sattle [--strategy negative|positive-restart] [--slice N] [--request-limit N] [FORMULA.cnf|-]";
+
+enum Strategy {
+    Negative,
+    PositiveRestart,
+}
+
+struct Options {
+    strategy: Strategy,
+    slice: u64,
+    request_limit: Option<u64>,
+    input: Option<OsString>,
+}
+
+fn parse_limit(value: OsString) -> Option<u64> {
+    let bytes = value.as_os_str().as_encoded_bytes();
+    if bytes.is_empty() || !bytes.iter().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    std::str::from_utf8(bytes).ok()?.parse::<u64>().ok()
+}
+
+fn parse_options(mut args: impl Iterator<Item = OsString>) -> Result<Options, &'static str> {
+    let mut options = Options {
+        strategy: Strategy::Negative,
+        slice: 1,
+        request_limit: None,
+        input: None,
+    };
+    while let Some(argument) = args.next() {
+        let bytes = argument.as_os_str().as_encoded_bytes();
+        match bytes {
+            b"--strategy" => {
+                let value = args.next().ok_or(USAGE)?;
+                options.strategy = match value.as_os_str().as_encoded_bytes() {
+                    b"negative" => Strategy::Negative,
+                    b"positive-restart" => Strategy::PositiveRestart,
+                    _ => return Err(USAGE),
+                };
+            }
+            b"--slice" => {
+                options.slice = parse_limit(args.next().ok_or(USAGE)?).ok_or(USAGE)?;
+                if options.slice == 0 {
+                    return Err(USAGE);
+                }
+            }
+            b"--request-limit" => {
+                options.request_limit = Some(parse_limit(args.next().ok_or(USAGE)?).ok_or(USAGE)?);
+            }
+            _ => {
+                if options.input.is_some() || (bytes.starts_with(b"-") && bytes != b"-") {
+                    return Err(USAGE);
+                }
+                options.input = Some(argument);
+            }
+        }
+    }
+    Ok(options)
+}
+
+fn read_input(input: Option<OsString>) -> Result<OriginalFormula, &'static str> {
+    let result = match input {
+        Some(path) if path.as_os_str().as_encoded_bytes() != b"-" => {
+            let mut file = File::open(path).map_err(|_| "could not open DIMACS input")?;
+            dimacs::load(&mut file)
+        }
+        _ => dimacs::load(&mut io::stdin()),
+    };
+    result.map_err(|error| match error {
+        LoadError::Read(_) => "could not read DIMACS input",
+        LoadError::Parse(_) => "malformed DIMACS input",
+    })
+}
+
+// The launcher owns the private directory. This worker prepares evidence
+// there and returns the session's outcome for the launcher to validate.
+fn prepare(directory: &Path, options: Options) -> Result<i32, &'static str> {
+    let original = read_input(options.input)?;
+    let original_bytes = original.bytes().to_vec();
+    let mut session = Session::load_with_limit(original, options.request_limit)
+        .map_err(|_| "could not initialize solver session")?;
+    run_strategy(&mut session, |access| match options.strategy {
+        Strategy::Negative => negative_first(access, options.slice),
+        Strategy::PositiveRestart => positive_restart(access, options.slice),
+    }).map_err(|_| "solver strategy failed")?;
+
+    if session.status() == Status::Unknown {
+        return Ok(0);
+    }
+
+    let write_error = |_| "could not write staged certificate";
+    let mut certificate = File::create(directory.join("candidate")).map_err(write_error)?;
+    let status = match session.status() {
+        Status::Sat => {
+            let model = session.model().ok_or("session did not supply a model")?;
+            write!(&mut certificate, "s SATISFIABLE\nv").map_err(write_error)?;
+            for value in model {
+                write!(&mut certificate, " {}", value).map_err(write_error)?;
+            }
+            writeln!(&mut certificate, " 0").map_err(write_error)?;
+            10
+        }
+        Status::Unsat => {
+            let trace = session.refutation().ok_or("session did not supply a refutation")?;
+            writeln!(&mut certificate, "s UNSATISFIABLE").map_err(write_error)?;
+            for clause in trace {
+                for literal in clause.as_slice() {
+                    let index = literal.index() as i64;
+                    let signed = if literal.is_negative() { -index } else { index };
+                    write!(&mut certificate, "{} ", signed).map_err(write_error)?;
+                }
+                writeln!(&mut certificate, "0").map_err(write_error)?;
+            }
+            20
+        }
+        _ => return Err("session did not supply a final result"),
+    };
+    certificate.flush().map_err(write_error)?;
+    std::fs::write(directory.join("input.cnf"), original_bytes.as_slice())
+        .map_err(|_| "could not write staged DIMACS input")?;
+    Ok(status)
+}
+
+fn run() -> Result<i32, &'static str> {
+    let mut args = env::args_os().skip(1);
+    let directory = args.next().ok_or("missing staging directory")?;
+    let options = parse_options(args)?;
+    prepare(Path::new(directory.as_os_str()), options)
+}
+
 fn main() {
-    assert!(smoke::echo_bool(true));
-    println!("Hello, world!");
+    match run() {
+        Ok(status) => std::process::exit(status),
+        Err(error) => {
+            eprintln!("{}", error);
+            std::process::exit(1);
+        }
+    }
 }

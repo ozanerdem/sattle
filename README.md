@@ -15,13 +15,13 @@ The first milestone focuses on conflict-driven clause learning (CDCL).
 Two strategies will use the same engine to explore how branching choices
 and restart schedules affect search.
 
-The examples below preview the proposed interface. You can
-[build the starter](#build-the-starter) today or follow the
-[first solver milestone](https://github.com/ozanerdem/sattle/issues/1).
+The CLI solves one DIMACS formula from a file or stdin.
+[Build and run Sattle](#build-and-run-sattle) to try the two strategies
+on the example below.
 
 ## Verification roadmap
 
-The starter runs with proofs disabled. A separate
+The solver executable uses Rattle’s unproved build mode. A separate
 [smoke library](#check-the-rattle-toolchain) gives the toolchain a total
 Boolean function with a postcondition to verify. We plan to verify Sattle
 in three stages, beginning with the evidence a user can check.
@@ -33,8 +33,9 @@ in three stages, beginning with the evidence a user can check.
    has a soundness contract for decoded traces. An accepted trace rules out
    every model of the corresponding formula.
    The [standalone checker](#check-a-certificate) validates a candidate
-   against the original DIMACS input. The future solver CLI will use its
-   verdict before publishing SAT or UNSAT. The proofs cover decoded inputs.
+   against the original DIMACS input. The solver CLI requires the checker
+   to accept its evidence before publishing SAT or UNSAT. The proofs
+   cover decoded inputs.
    Decoding, conversion, I/O, and supervision of the checker process
    remain trusted.
 2. **Verified deductions.** Prove that normalization, propagation,
@@ -61,13 +62,12 @@ p cnf 3 3
 EOF
 ```
 
-Try each strategy with a budget of one new decision per search request.
-The strategy can call `search` again until the solver finishes.
+Try each strategy with an initial budget of one new decision per search
+request. Each command reads the formula from stdin.
 
 ```sh
-# Proposed CLI
-bazel run //:sattle -- --strategy negative --slice 1 < example.cnf
-bazel run //:sattle -- --strategy positive-restart --slice 1 < example.cnf
+bazel run --jobs=1 //:sattle -- --strategy negative --slice 1 < example.cnf
+bazel run --jobs=1 //:sattle -- --strategy positive-restart --slice 1 < example.cnf
 ```
 
 | Strategy | First decision | What happens before the engine returns |
@@ -84,16 +84,16 @@ output for the negative strategy is
 
 ```text
 s SATISFIABLE
-v -1 -2 3 0
+v -1 3 -2 0
 ```
 
-You can check the proposed answer directly. The literal `-1` satisfies the first two
+You can check the model directly. The literal `-1` satisfies the first two
 clauses and `3` satisfies the last. The value of `y` no longer matters, so the positive strategy can also return
-`v -1 2 3 0`.
+`v -1 3 2 0`.
 
-The working library tests both runs and checks their models. See the
-[issue #18 evidence](docs/tasks/issue-18/EVIDENCE.md) for the requests,
-including what happens when the host runs out of requests.
+The [CLI tests](docs/tasks/issue-19/EVIDENCE.md) run both commands and
+recheck their models. The [strategy tests](docs/tasks/issue-18/EVIDENCE.md)
+record which decisions and deductions each request makes.
 
 ## How to write a strategy
 
@@ -102,7 +102,7 @@ The working library implements both policies over
 policy a handle to those operations. The
 [standalone example](examples/strategies/src/main.rt) calls its scripted
 trait `Session` and uses script-specific errors. It also shows proposed
-simplification operations. After [bootstrapping Rattle](#build-the-starter), run
+simplification operations. After [bootstrapping Rattle](#build-and-run-sattle), run
 
 ```sh
 bazel run --jobs=1 //examples/strategies:strategies
@@ -317,17 +317,37 @@ The checker exits `0` for this model and writes nothing to stdout. Use
 [walkthrough](docs/tasks/issue-25/WALKTHROUGH.md) shows the refutation
 format, the exit codes, and which inputs the proofs cover.
 
-## Build the starter
+## Build and run Sattle
 
 Use [Docker on macOS](#use-docker-on-macos) to run the pinned Rattle
 compiler in an amd64 Linux container. After bootstrapping the compiler,
-build and run the starter from the repository root inside the container.
+build Sattle from the repository root inside the container.
 
 ```sh
-bazel run --jobs=1 //:sattle
+bazel build --jobs=1 //:sattle
+bazel-bin/sattle example.cnf
 ```
 
-The starter target uses Rattle's unproved build mode.
+Omit the file path or use `-` to read one formula from stdin.
+
+| Option | Behavior |
+| --- | --- |
+| `--strategy negative\|positive-restart` | Choose the existing Rattle strategy. The default is `negative`. |
+| `--slice N` | Set the initial number of decisions per search request. The default is 1, and the value must be positive. The positive strategy doubles the slice after a restart. |
+| `--request-limit N` | Allow at most N search or restart requests. The default is unlimited. Zero allows deductions before the first decision and returns UNKNOWN if they leave search unfinished. |
+
+The executable writes one result to stdout. Use its exit code to check
+that the output is complete. A failed write can leave a partial stream.
+
+| Exit code | Output |
+| --- | --- |
+| 10 | `s SATISFIABLE` and a total model on a `v` line |
+| 20 | `s UNSATISFIABLE` and an additions-only RUP refutation ending with `0` |
+| 0 | `s UNKNOWN` |
+| 1 | Error diagnostic on stderr |
+
+The SAT and UNSAT output can be saved as a candidate for the
+[standalone checker](#check-a-certificate).
 
 ### Use Docker on macOS
 
@@ -349,8 +369,8 @@ bazel test --jobs=1 //toolchain/smoke:smoke_test --test_output=all
 ```
 
 The library promises that the function terminates without panicking and
-returns the Boolean it receives. The starter calls the function before
-printing its greeting. The test harness runs with proofs disabled. See
+returns the Boolean it receives. The test harness calls the function
+with both Boolean values in unproved build mode. See
 the [walkthrough](docs/tasks/issue-8/WALKTHROUGH.md) for how to make each
 check fail independently.
 
@@ -363,8 +383,9 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 ## Current status
 
 - **Planned after the first release** — [Preprocessing](https://github.com/ozanerdem/sattle/issues/28) and [inprocessing](https://github.com/ozanerdem/sattle/issues/31).
-- **Implemented** — A pinned Rattle toolchain and
-  [starter executable](src/main.rt) that prints `Hello, world!`.
+- **Implemented** — A pinned Rattle toolchain and a
+  [CLI for one DIMACS formula](docs/tasks/issue-19/WALKTHROUGH.md).
+  SAT and UNSAT output include evidence accepted by the standalone checker.
 - **Implemented** — [Shared CNF semantics in AnTT](docs/tasks/issue-23/WALKTHROUGH.md)
   and a proved conversion from a decoded signed integer to a bounded literal.
 - **Implemented** — [Independent refutation checks for DIMACS fixtures](docs/tasks/issue-13/WALKTHROUGH.md).
@@ -410,5 +431,4 @@ then run `python3 scripts/check_readme.py --write`. Follow the
   Both use the working session. The tests check models on the same
   formula, exercise a restart above level zero, and cover exhaustion
   and a conclusion on the last allowed request.
-- **Missing** — The [solver CLI](https://github.com/ozanerdem/sattle/issues/6) and
-  [strategy interaction tests](https://github.com/ozanerdem/sattle/issues/7).
+- **Missing** — [Strategy interaction tests](https://github.com/ozanerdem/sattle/issues/7).

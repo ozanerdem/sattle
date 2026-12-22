@@ -31,7 +31,7 @@ python3 -B -m unittest discover -s scripts
 git diff --check
 ```
 
-After the [Rattle bootstrap](../README.md#build-the-starter), run
+After the [Rattle bootstrap](../README.md#build-and-run-sattle), run
 `bazel run --jobs=1 //examples/strategies:strategies`. Record the commands,
 results, and any skipped checks with prerequisites in the task evidence.
 
