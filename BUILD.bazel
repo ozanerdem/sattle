@@ -22,7 +22,17 @@ sh_test(
     name = "sattle_cli_test",
     size = "small",
     srcs = ["tests/sattle_cli_test.sh"],
-    args = ["$(rootpath :sattle)", "$(rootpath //certificate:check)"],
-    data = [":sattle", "//certificate:check"],
+    args = [
+        "$(rootpath :sattle)",
+        "$(rootpath //certificate:check)",
+        "$(rootpath tests/check_cli_model.py)",
+        "$(rootpath scripts/check_refutation.py)",
+    ],
+    data = [
+        ":sattle",
+        "//certificate:check",
+        "scripts/check_refutation.py",
+        "tests/check_cli_model.py",
+    ],
     tags = ["runs_program"],
 )
