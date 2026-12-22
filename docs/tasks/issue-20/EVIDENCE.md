@@ -1,11 +1,12 @@
 # Executable verification for both strategies
 
 The [approved execution plan](https://github.com/ozanerdem/sattle/issues/20#issuecomment-7939528416)
-was implemented at Sattle revision
-[`f34688b558778c63fbfb63ad9dca0fb3a03429e1`](https://github.com/ozanerdem/sattle/commit/f34688b558778c63fbfb63ad9dca0fb3a03429e1).
-The Linux acceptance source snapshot came from `git archive` at that revision.
+was tested at Sattle revision
+[`78c4f26766a342e2f649382feee19afb7bf11aa8`](https://github.com/ozanerdem/sattle/commit/78c4f26766a342e2f649382feee19afb7bf11aa8).
+The Linux snapshot was updated from `git archive` to match that revision
+before rerunning acceptance.
 
-The Linux verifier uses Ubuntu 24.04.5 LTS on Linux amd64 under Rosetta with Bazel
+The run used Ubuntu 24.04.5 LTS on Linux amd64 under Rosetta with Bazel
 9.3.1. Rattle was pinned at `3237c1496bb7566637d2bacf51c67d8c984d4e56`.
 The compiler SHA-256 was
 `f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0`.
@@ -33,7 +34,11 @@ Bazel 9.3.1 rejected `--test_strategy=local` from the plan before running
 any tests. The replacement, `--test_strategy=standalone`, can access the
 external binary at `DRAT_TRIM`.
 
-## Smoke results while Bazel verification is queued
+Both Bazel tests passed. The strategy example exited 0 and printed
+`Strategy examples passed`. The README check, all nine Python tests
+with DRAT-trim and the whitespace check passed.
+
+## Process results
 
 The [CLI test](../../../tests/sattle_cli_test.sh) uses a three-variable
 SAT fixture, the four binary sign combinations on two variables, and a
@@ -56,15 +61,13 @@ kept stdout empty when the worker staged truncated or trailing evidence.
 A checker substitute confirmed that the launcher waited for acceptance
 before writing the result.
 
-The shell suites ran directly against binaries from the prior issue #21
-build while the Bazel acceptance command waited in the shared queue. The launcher, worker and checker source
+In a separate smoke test, the same shell suites passed with binaries
+from the prior issue #21 build. The launcher, worker and checker source
 trees in that snapshot matched the issue #20 snapshot. The independent
 model evaluator accepted an assignment for a formula with a split
 clause and an unused variable. It rejected versions with an omitted or
-repeated variable, a falsified clause or a trailing field.
-
-The README check, nine Python tests with DRAT-trim and whitespace check passed.
-The Bazel test and strategy example results are pending.
+repeated variable, a falsified clause or a trailing field in both the
+default Python mode and with `python3 -O`.
 
 ## Limits
 
