@@ -31,7 +31,7 @@ build environment from the Sattle repository root.
 
 ```sh
 test -x "$DRAT_TRIM"
-bazel test --jobs=1 --test_strategy=local --nocache_test_results \
+bazel test --jobs=1 --test_strategy=standalone --nocache_test_results \
   --test_env=DRAT_TRIM --test_output=all //:sattle_cli_test //certificate:check_test
 ```
 
