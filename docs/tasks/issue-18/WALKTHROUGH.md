@@ -40,8 +40,9 @@ and the session reports SAT.
 Load the decoded input with `Session::load_with_limit`. Root
 propagation runs even when the request limit is zero. The host can
 use `run_default` or supply a policy to `run_strategy`. Both policies
-borrow the same search interface. The host reads the status and can
-borrow a model or refutation from the session after the call.
+borrow the same operations through a `StrategyAccess` handle. The host
+keeps the loaded session and its request limit. After the call, the host
+reads the status and can borrow a model or refutation from the session.
 
 A policy that returns normally before concluding leaves the host to
 stop the session. The host stops it with UNKNOWN and preserves the

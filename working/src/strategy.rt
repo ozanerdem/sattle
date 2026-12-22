@@ -12,31 +12,37 @@ pub trait StrategySession {
     fn stop(&mut self) -> Result<(), SearchError>;
 }
 
-impl StrategySession for Session {
+/// A policy's borrow of the loaded session. Only its checked operations
+/// are exposed while the host retains ownership of the session.
+pub struct StrategyAccess<'a> {
+    session: &'a mut Session,
+}
+
+impl StrategySession for StrategyAccess<'_> {
     fn status(&self) -> Status {
-        Session::status(self)
+        self.session.status()
     }
 
     fn inspect(&self) -> View {
-        Session::inspect(self)
+        self.session.inspect()
     }
 
     fn value(&self, variable: u64) -> Option<Option<bool>> {
-        Session::value(self, variable)
+        self.session.value(variable)
     }
 
     fn search(
         &mut self, decisions: u64, polarity: Polarity, first: Option<i32>,
     ) -> Result<Work, SearchError> {
-        Session::search(self, decisions, polarity, first)
+        self.session.search(decisions, polarity, first)
     }
 
     fn restart(&mut self) -> Result<Work, SearchError> {
-        Session::restart(self)
+        self.session.restart()
     }
 
     fn stop(&mut self) -> Result<(), SearchError> {
-        Session::stop(self)
+        self.session.stop()
     }
 }
 
@@ -47,9 +53,10 @@ pub fn run_default(session: &mut Session, slice: u64) -> Result<Status, SearchEr
 
 /// Drive a loaded session. Stop unfinished search on a normal policy return.
 pub fn run_strategy(
-    session: &mut Session, strategy: impl FnOnce(&mut Session) -> Result<(), SearchError>,
+    session: &mut Session,
+    strategy: impl FnOnce(&mut StrategyAccess<'_>) -> Result<(), SearchError>,
 ) -> Result<Status, SearchError> {
-    strategy(session)?;
+    strategy(&mut StrategyAccess { session })?;
     if session.status() == Status::Searching {
         session.stop()?;
     }

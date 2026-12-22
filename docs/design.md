@@ -208,9 +208,11 @@ observations, returned work and errors so another run can replay the calls.
 
 The host loads the input with an optional request limit. It drives the
 default policy with `run_default` or passes a policy to `run_strategy`.
-The [working policies](../working/src/strategy.rt) borrow the same
-`StrategySession` interface. They return success or an error. On a
-normal return, the driver stops an unfinished session with UNKNOWN and
+The driver lends the [working policies](../working/src/strategy.rt)
+a `StrategyAccess` handle with the `StrategySession` operations. The
+host retains ownership of the loaded formula and request limit.
+Policies return success or an error. On a normal return, the driver
+stops an unfinished session with UNKNOWN and
 reads the status from the session. The host can read the checked model
 or replayed refutation from the session. A policy error returns to the
 caller without taking the normal stop path.

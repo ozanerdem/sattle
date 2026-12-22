@@ -98,9 +98,10 @@ including what happens when the host runs out of requests.
 ## How to write a strategy
 
 The working library implements both policies over
-[`StrategySession`](working/src/strategy.rt). The
-[standalone example](examples/strategies/src/main.rt) uses a scripted
-session to illustrate the request sequence. It also shows proposed
+[`StrategySession`](working/src/strategy.rt). The driver lends each
+policy a handle to those operations. The
+[standalone example](examples/strategies/src/main.rt) calls its scripted
+trait `Session` and uses script-specific errors. It also shows proposed
 simplification operations. After [bootstrapping Rattle](#build-the-starter), run
 
 ```sh

@@ -9,7 +9,7 @@ mod session;
 pub use session::{Polarity, SearchError, Session, Status, View, Work};
 
 mod strategy;
-pub use strategy::{StrategySession, negative_first, positive_restart, run_default, run_strategy};
+pub use strategy::{StrategyAccess, StrategySession, negative_first, positive_restart, run_default, run_strategy};
 
 /// Stable index in this database. Learning appends clauses.
 pub type ClauseId = usize;

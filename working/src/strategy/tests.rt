@@ -20,12 +20,12 @@ struct Step {
     values: [Option<bool>; 3],
 }
 
-struct RecordingSession<'a> {
-    session: &'a mut Session,
+struct RecordingSession<'a, S> {
+    session: &'a mut S,
     steps: Vec<Step>,
 }
 
-impl RecordingSession<'_> {
+impl<S: StrategySession> RecordingSession<'_, S> {
     fn record(&mut self, request: Request, work: Work) {
         self.steps.push(Step {
             request,
@@ -36,7 +36,7 @@ impl RecordingSession<'_> {
     }
 }
 
-impl StrategySession for RecordingSession<'_> {
+impl<S: StrategySession> StrategySession for RecordingSession<'_, S> {
     fn status(&self) -> Status {
         self.session.status()
     }
@@ -250,4 +250,15 @@ fn scripted_policy_doubles_and_saturates_after_restart() {
             Request::Search(next, Polarity::Positive),
         ]);
     }
+}
+
+#[test]
+fn scripted_default_keeps_slice_after_above_root_conflict() {
+    let mut script = Script { requests: Vec::new(), status: Status::Searching, level: 0 };
+    negative_first(&mut script, 2).unwrap();
+    assert_eq!(script.status(), Status::Sat);
+    assert_eq!(script.requests, vec![
+        Request::Search(2, Polarity::Negative),
+        Request::Search(2, Polarity::Negative),
+    ]);
 }
