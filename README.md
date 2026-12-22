@@ -437,4 +437,7 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 - **Verified in Docker on macOS** — [Both strategies on 256 two-variable formulas](docs/tasks/issue-21/WALKTHROUGH.md).
   All 512 session verdicts agreed with truth tables, and the standalone
   checker accepted every model and refutation.
-- **Missing** — [Seeded request replay](https://github.com/ozanerdem/sattle/issues/22).
+- **Implemented** — [Seeded strategy-call replay and failure reduction](docs/tasks/issue-22/WALKTHROUGH.md).
+  The session tests replay recorded calls on a fresh session, compare
+  completed answers with truth tables, and reduce an injected mismatch
+  from three clauses and seven calls to one clause and two calls.

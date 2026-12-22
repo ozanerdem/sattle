@@ -1,0 +1,9 @@
+Settings { strategy: Negative, slice: 1, seed: 22, request_limit: None }
+Initial: View { status: Searching, level: 0, assigned: 0, total: Work { decisions: 0, propagations: 0, conflicts: 0, learned: 0 }, can_search: true }
+Inspect => View(View { status: Searching, level: 0, assigned: 0, total: Work { decisions: 0, propagations: 0, conflicts: 0, learned: 0 }, can_search: true }) | View { status: Searching, level: 0, assigned: 0, total: Work { decisions: 0, propagations: 0, conflicts: 0, learned: 0 }, can_search: true }
+Search { decisions: 0, polarity: Negative, first: None } => Rejected(ZeroDecisions) | View { status: Searching, level: 0, assigned: 0, total: Work { decisions: 0, propagations: 0, conflicts: 0, learned: 0 }, can_search: true }
+Value(4) => Value(Some(None)) | View { status: Searching, level: 0, assigned: 0, total: Work { decisions: 0, propagations: 0, conflicts: 0, learned: 0 }, can_search: true }
+Search { decisions: 1, polarity: Negative, first: Some(3) } => Work(Work { decisions: 1, propagations: 2, conflicts: 0, learned: 0 }) | View { status: Searching, level: 1, assigned: 2, total: Work { decisions: 1, propagations: 2, conflicts: 0, learned: 0 }, can_search: true }
+Value(1) => Value(Some(Some(false))) | View { status: Searching, level: 1, assigned: 2, total: Work { decisions: 1, propagations: 2, conflicts: 0, learned: 0 }, can_search: true }
+Stop => Stopped | View { status: Unknown, level: 1, assigned: 2, total: Work { decisions: 1, propagations: 2, conflicts: 0, learned: 0 }, can_search: false }
+Inspect => View(View { status: Unknown, level: 1, assigned: 2, total: Work { decisions: 1, propagations: 2, conflicts: 0, learned: 0 }, can_search: false }) | View { status: Unknown, level: 1, assigned: 2, total: Work { decisions: 1, propagations: 2, conflicts: 0, learned: 0 }, can_search: false }
