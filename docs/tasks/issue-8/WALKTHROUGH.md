@@ -3,8 +3,8 @@
 The [smoke library](../../../toolchain/smoke/src/lib.rt) returns the Boolean
 it receives. Its `#[total]` annotation requires termination without a
 panic, and its `ensures` clause requires the result to equal the input.
-The starter calls the function with `true` before printing its greeting.
-The runtime test calls it with both Boolean values.
+The original starter called the function with `true` before printing its
+greeting. The runtime test calls it with both Boolean values.
 
 ## Start Docker on macOS
 
@@ -113,13 +113,13 @@ git rev-parse HEAD
 git -C third_party/rattle rev-parse HEAD
 bazel build --jobs=1 //toolchain/smoke:smoke
 bazel test --jobs=1 //toolchain/smoke:smoke_test --test_output=all
-bazel run --jobs=1 //:sattle
 bazel run --jobs=1 //examples/strategies:strategies
 ```
 
-Expect the library build and the runtime test to pass. The starter should
-print `Hello, world!` and the strategy example should print
-`Strategy examples passed`.
+Expect the library build and the runtime test to pass. The strategy
+example should print `Strategy examples passed`. To run the current solver,
+use a DIMACS input as shown in the
+[README](../../../README.md#build-and-run-sattle).
 
 ## Make each check fail
 

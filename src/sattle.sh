@@ -23,7 +23,8 @@ status=0
 case "$status" in
     0)
         [[ ! -e "$stage/candidate" ]] || fail 'solver exit status does not match the staged claim'
-        printf 's UNKNOWN\n' || fail 'could not write solver output'
+        # Keep SIGPIPE from terminating the launcher before it reports the error.
+        (printf 's UNKNOWN\n') || fail 'could not write solver output'
         exit 0
         ;;
     10) expected='s SATISFIABLE' ;;

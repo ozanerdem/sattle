@@ -21,10 +21,11 @@ Sattle is an independent SAT solver in Rattle. Start with
 
 ## Build and verification
 
-The entry point is `src/main.rt`. Follow the README instructions for Docker
-on macOS, then run `bazel run --jobs=1 //:sattle` inside the container.
-The pinned Rattle submodule supplies the toolchain. The Bazel target uses
-`proved = False`. A successful build gives no formal correctness guarantee.
+The [launcher](src/sattle.sh) calls the [Rattle worker](src/main.rt) and
+the standalone checker. Follow the README to
+[build and run Sattle](README.md#build-and-run-sattle) on a DIMACS input
+inside the Linux container. The pinned Rattle submodule supplies the
+toolchain. The worker uses `proved = False`.
 
 Run the checks for the changed behavior and `git diff --check`. Record
 skipped checks and their prerequisites. For solver failures preserve the

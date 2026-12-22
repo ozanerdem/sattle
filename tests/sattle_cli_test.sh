@@ -77,6 +77,25 @@ grep -F 'could not write solver output' "$errors"
 expect_exit 1 "$solver" --request-limit 0 "$formula" > /dev/full 2> "$errors"
 grep -F 'could not write solver output' "$errors"
 
+python3 - "$solver" "$formula" <<'PYTEST'
+import os
+import subprocess
+import sys
+
+solver, formula = sys.argv[1:]
+for options in ([], ["--request-limit", "0"]):
+    read_end, write_end = os.pipe()
+    os.close(read_end)
+    try:
+        result = subprocess.run(
+            [solver, *options, formula], stdout=write_end, stderr=subprocess.PIPE
+        )
+    finally:
+        os.close(write_end)
+    assert result.returncode == 1, result
+    assert b"could not write solver output" in result.stderr, result
+PYTEST
+
 # Substitute one process at a time in a private copy of the runfiles layout.
 fake="$TEST_TMPDIR/runfiles"
 mkdir -p "$fake/_main/certificate"

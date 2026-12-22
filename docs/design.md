@@ -161,8 +161,8 @@ The solver keeps the exact input bytes given to search and stages them
 with the complete candidate. The launcher checks that the claim matches
 the worker’s exit status and waits for checker acceptance before writing
 the candidate to stdout. A stopped run needs no certificate. Missing
-evidence, checker rejection or abnormal exit gives an error. The library
-proofs cover decoded values. The result for an input stream relies on
+evidence, checker rejection or abnormal exit gives an error. A checker
+deadline is planned. The library proofs cover decoded values. The result for an input stream relies on
 decoding, conversion, serialization, I/O, process supervision, the Rattle
 toolchain, and the execution environment.
 
