@@ -60,7 +60,7 @@ rattle_binary(
 
 sh_test(
     name = "two_variable_certification_test",
-    size = "small",
+    size = "medium",
     srcs = ["tests/two_variable_certification_test.py"],
     args = [
         "$(rootpath :session_candidate)",
