@@ -1,10 +1,28 @@
 load("@rattle//bazel:rules.bzl", "rattle_binary")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 rattle_binary(
-    name = "sattle",
+    name = "sattle_solver",
     deps = [
-        "//toolchain/smoke",
+        "//dimacs",
+        "//working",
         "@rattle//library/std",
     ],
     proved = False,
+)
+
+sh_binary(
+    name = "sattle",
+    srcs = ["src/sattle.sh"],
+    data = [":sattle_solver", "//certificate:check"],
+)
+
+sh_test(
+    name = "sattle_cli_test",
+    size = "small",
+    srcs = ["tests/sattle_cli_test.sh"],
+    args = ["$(rootpath :sattle)", "$(rootpath //certificate:check)"],
+    data = [":sattle", "//certificate:check"],
+    tags = ["runs_program"],
 )

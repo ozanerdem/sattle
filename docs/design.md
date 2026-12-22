@@ -27,12 +27,12 @@ existing techniques should require changes only to the strategy.
 
 ## What the first milestone tests
 
-The first solver will accept one DIMACS CNF formula and run either of two
+The solver accepts one DIMACS CNF formula and runs either of two
 strategies on a single-threaded conflict-driven clause learning (CDCL)
 engine. They vary branching and restart decisions. A strategy can request
 a bounded stretch of search, inspect the result and decide whether to
 continue, restart or stop. This keeps strategy calls out of the loop
-that visits clauses. The current executable still prints a greeting.
+that visits clauses.
 
 ## Why a single decision can trigger several deductions
 
@@ -60,10 +60,10 @@ reporting SAT.
 
 In the example, a checker can verify a model with x false and z true
 without replaying the conflict. It still needs a value for y because
-Sattle requires a total assignment. A separate process will check the
+Sattle requires a total assignment. A separate process checks the
 answer against the original input before the host publishes it.
-The three levels describe the planned solver guarantees. The starter
-and the smoke test harness skip proofs. Building
+The three levels describe the planned solver guarantees. The solver
+executable and the smoke test harness skip proofs. Building
 `//toolchain/smoke:smoke` checks a separate library
 whose total function returns its Boolean input. The
 [toolchain walkthrough](tasks/issue-8/WALKTHROUGH.md) shows how to
@@ -157,13 +157,14 @@ the original decoded clauses. It rejects missing or malformed evidence
 and extra data after the final record. File and stream failures have
 their own error exit.
 
-The future solver host must keep a snapshot of the exact input bytes
-given to search and send that snapshot to the checker before publishing
-the claim in the submitted candidate. A stopped run needs no
-certificate. The host must also treat a timeout or abnormal exit as a
-validation error. The library proofs cover decoded values. The result
-for an input stream relies on decoding, conversion, serialization, I/O,
-process supervision, the Rattle toolchain, and the execution environment.
+The solver keeps the exact input bytes given to search and stages them
+with the complete candidate. The launcher checks that the claim matches
+the worker’s exit status and waits for checker acceptance before writing
+the candidate to stdout. A stopped run needs no certificate. Missing
+evidence, checker rejection or abnormal exit gives an error. A checker
+deadline is planned. The library proofs cover decoded values. The result for an input stream relies on
+decoding, conversion, serialization, I/O, process supervision, the Rattle
+toolchain, and the execution environment.
 
 ### Level 2 — Prove that deductions preserve solutions consistent with the trail
 
@@ -407,7 +408,8 @@ check and fails RUP. Checking one trace establishes a result for that
 input. The [Rattle soundness proof](tasks/issue-24/WALKTHROUGH.md)
 covers decoded formulas and traces. The root-conflict integration test
 passes the engine's trace and original input to the standalone checker.
-Publishing the verdict through the solver CLI belongs to milestone E.
+The [solver CLI tests](tasks/issue-19/EVIDENCE.md) also recheck published
+certificates and exercise failures before publication.
 
 **UNKNOWN** makes no satisfiability claim. Malformed input, failed output
 and failed validation are errors. Never reinterpret any of these as UNSAT.
@@ -424,7 +426,7 @@ earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) fo
 | B. Propagate and undo decisions | A | The [B1 tests](tasks/issue-11/EVIDENCE.md) check normalization and exact trail restoration after undo. The [B2 tests](tasks/issue-12/EVIDENCE.md) compare watched propagation with a full clause scan and check model preservation, conflicts, and reasons. |
 | C. Learn and certify | B2 for learning, A4 for the RUP proof | The [checker proof](tasks/issue-24/EVIDENCE.md) establishes soundness for decoded RUP refutations. The [learning tests](tasks/issue-14/EVIDENCE.md) cover the worked example and a jump over an unrelated decision. The [root-conflict tests](tasks/issue-15/EVIDENCE.md) replay emitted traces for an input empty clause, contradictory units, and all four binary sign combinations. |
 | D. Drive bounded search | A3, C3 | The [strategy tests](tasks/issue-18/EVIDENCE.md) run both policies through the same session methods and cover restart, request exhaustion and the last allowed request. The [bounded search tests](tasks/issue-16/EVIDENCE.md) compare uninterrupted and sliced runs with identical decisions. |
-| E. Expose the solver CLI | D, standalone checker | Run SAT, UNSAT, stopped and malformed fixtures end to end. Check models and proofs outside the solver and document invocation and exit codes in the README. |
+| E. Expose the solver CLI | D, standalone checker | The [CLI tests](tasks/issue-19/EVIDENCE.md) exercise SAT, UNSAT, UNKNOWN, and errors, and recheck the emitted models and proof. The [README](../README.md#build-and-run-sattle) gives the invocation and exit codes. |
 | F. Exercise strategy interactions | D, standalone checker | The [two-variable matrix](tasks/issue-21/EVIDENCE.md) compares both strategies with truth tables on all 256 subsets of the eight unit and binary clauses and checks every certificate. Seeded replay, including invalid requests, remains planned. |
 | G. Simplify before search | First release | Compare runs with and without preprocessing. Replay each addition and check models against the original input. |
 | H. Simplify between searches | G | Compare fixed and adaptive schedules through the same session methods. Check restart safety and proof continuity. |

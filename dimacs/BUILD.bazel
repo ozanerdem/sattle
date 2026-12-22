@@ -9,6 +9,7 @@ rattle_library(
     ],
     proved = False,
     visibility = [
+        "//:__pkg__",
         "//certificate:__pkg__",
         "//working:__pkg__",
     ],
