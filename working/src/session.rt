@@ -57,8 +57,8 @@ pub enum SearchError {
 
 enum Outcome {
     Searching,
-    Sat { _model: Vec<i64> },
-    Unsat { _trace: Vec<Vec<cnf::BoundedLiteral>> },
+    Sat { model: Vec<i64> },
+    Unsat { trace: Vec<Vec<cnf::BoundedLiteral>> },
     Failed,
     Unknown,
 }
@@ -69,23 +69,34 @@ pub struct Session {
     engine: Propagator,
     outcome: Outcome,
     total: Work,
+    requests_left: Option<u64>,
     // Every variable below this bound is assigned. Removing levels resets it.
     first_free: u64,
 }
 
 impl Session {
     pub fn load(original: OriginalFormula) -> Result<Self, SearchError> {
+        Self::load_with_limit(original, None)
+    }
+
+    /// Settle root propagation before applying the host's request limit.
+    /// None allows unlimited requests. Some(0) ends an unfinished load.
+    pub fn load_with_limit(
+        original: OriginalFormula, request_limit: Option<u64>,
+    ) -> Result<Self, SearchError> {
         let (engine, propagation) = Propagator::load(WorkingDatabase::from_original(&original));
         let mut session = Self {
             original,
             engine,
             outcome: Outcome::Searching,
             total: Work::default(),
+            requests_left: request_limit,
             first_free: 1,
         };
         let mut work = Work::default();
         session.settle(propagation, &mut work)?;
         session.total = work;
+        session.stop_if_exhausted();
         Ok(session)
     }
 
@@ -96,6 +107,22 @@ impl Session {
             Outcome::Unsat { .. } => Status::Unsat,
             Outcome::Failed => Status::Failed,
             Outcome::Unknown => Status::Unknown,
+        }
+    }
+
+    /// Read the model already checked against the original formula.
+    pub fn model(&self) -> Option<&[i64]> {
+        match &self.outcome {
+            Outcome::Sat { model } => Some(model.as_slice()),
+            _ => None,
+        }
+    }
+
+    /// Read the refutation already replayed against the original formula.
+    pub fn refutation(&self) -> Option<&[Vec<cnf::BoundedLiteral>]> {
+        match &self.outcome {
+            Outcome::Unsat { trace } => Some(trace.as_slice()),
+            _ => None,
         }
     }
 
@@ -181,10 +208,20 @@ impl Session {
 
     fn finish_request(&mut self, result: Result<(), SearchError>, work: Work) -> Result<Work, SearchError> {
         self.total.add(work);
+        if let Some(remaining) = &mut self.requests_left {
+            *remaining -= 1;
+        }
         if result.is_err() {
             self.outcome = Outcome::Failed;
         }
+        self.stop_if_exhausted();
         result.map(|()| work)
+    }
+
+    fn stop_if_exhausted(&mut self) {
+        if self.requests_left == Some(0) && self.status() == Status::Searching {
+            self.outcome = Outcome::Unknown;
+        }
     }
 
     fn search_validated(
@@ -220,7 +257,7 @@ impl Session {
             if self.engine.trail().level_starts().is_empty() {
                 let trace = self.engine.refute_root_conflict(&self.original)
                     .map_err(SearchError::Refutation)?;
-                self.outcome = Outcome::Unsat { _trace: trace };
+                self.outcome = Outcome::Unsat { trace };
                 return Ok(());
             }
 
@@ -236,7 +273,7 @@ impl Session {
             if !self.original.check_model(&model) {
                 return Err(SearchError::RejectedModel);
             }
-            self.outcome = Outcome::Sat { _model: model };
+            self.outcome = Outcome::Sat { model };
         }
         Ok(())
     }

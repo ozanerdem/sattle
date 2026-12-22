@@ -9,23 +9,13 @@ fn load(bytes: &[u8]) -> Session {
     Session::load(dimacs::decode(bytes.to_vec()).unwrap()).unwrap()
 }
 
-fn model(session: &Session) -> Option<&[i64]> {
-    match &session.outcome {
-        Outcome::Sat { _model } => Some(_model.as_slice()),
-        _ => None,
-    }
-}
-
 fn trace(session: &Session) -> Option<Vec<Vec<i64>>> {
-    match &session.outcome {
-        Outcome::Unsat { _trace } => Some(_trace.iter().map(|clause| {
-            clause.iter().map(|literal| {
-                let variable = literal.index() as i64;
-                if literal.is_negative() { -variable } else { variable }
-            }).collect()
-        }).collect()),
-        _ => None,
-    }
+    session.refutation().map(|trace| trace.iter().map(|clause| {
+        clause.iter().map(|literal| {
+            let variable = literal.index() as i64;
+            if literal.is_negative() { -variable } else { variable }
+        }).collect()
+    }).collect())
 }
 
 fn decisions(session: &Session) -> Vec<i64> {
@@ -62,8 +52,8 @@ fn sliced_search_finishes_conflicts_and_matches_continuous_search() {
         assert_eq!(sliced.status(), Status::Sat);
         assert!(!sliced.inspect().can_search);
         let next_decision = if polarity == Polarity::Positive { 2 } else { -2 };
-        assert_eq!(model(&sliced).unwrap(), &[-1, 3, next_decision]);
-        assert!(sliced.original.check_model(model(&sliced).unwrap()));
+        assert_eq!(sliced.model().unwrap(), &[-1, 3, next_decision]);
+        assert!(sliced.original.check_model(sliced.model().unwrap()));
 
         let mut continuous = load(SHARED);
         let full = continuous.search(2, polarity, None).unwrap();
@@ -75,7 +65,7 @@ fn sliced_search_finishes_conflicts_and_matches_continuous_search() {
         assert_eq!(sliced.inspect().total, total);
         assert_eq!(sliced.inspect(), continuous.inspect());
         assert_eq!(decisions(&sliced), decisions(&continuous));
-        assert_eq!(model(&sliced), model(&continuous));
+        assert_eq!(sliced.model(), continuous.model());
         assert_eq!(snapshot(&sliced), snapshot(&continuous));
     }
 }
@@ -94,8 +84,8 @@ fn signed_override_applies_to_the_first_decision_only() {
 
     session.search(1, Polarity::Negative, None).unwrap();
     assert_eq!(session.status(), Status::Sat);
-    assert_eq!(model(&session).unwrap(), &[-3, 1, -2]);
-    assert!(session.original.check_model(model(&session).unwrap()));
+    assert_eq!(session.model().unwrap(), &[-3, 1, -2]);
+    assert!(session.original.check_model(session.model().unwrap()));
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -103,6 +93,7 @@ struct Snapshot {
     view: View,
     original: Vec<u8>,
     first_free: u64,
+    requests_left: Option<u64>,
     entries: Vec<(i64, usize, Option<usize>)>,
     levels: Vec<usize>,
     positions: HashMap<u64, usize>,
@@ -123,6 +114,7 @@ fn snapshot(session: &Session) -> Snapshot {
         view: session.inspect(),
         original: session.original.bytes().to_vec(),
         first_free: session.first_free,
+        requests_left: session.requests_left,
         entries: trail.entries().iter().map(|entry| {
             (signed_literal(&entry.literal), entry.level, entry.reason)
         }).collect(),
@@ -138,14 +130,15 @@ fn snapshot(session: &Session) -> Snapshot {
         watches: engine.watch_lists.iter().map(|(literal, watches)| {
             (*literal, watches.iter().map(|watch| (watch.clause, watch.slot)).collect())
         }).collect(),
-        model: model(session).map(|model| model.to_vec()),
+        model: session.model().map(|model| model.to_vec()),
         trace: trace(session),
     }
 }
 
 #[test]
 fn rejects_requests_without_changing_the_session() {
-    let mut session = load(SHARED);
+    let original = dimacs::decode(SHARED.to_vec()).unwrap();
+    let mut session = Session::load_with_limit(original, Some(2)).unwrap();
     session.search(1, Polarity::Positive, None).unwrap();
     let before = snapshot(&session);
     for (budget, first, error) in [
@@ -221,7 +214,7 @@ fn restart_preserves_root_and_resumes_at_the_lowest_free_variable() {
     assert_eq!(decisions(&session), vec![-4]);
     session.search(8, Polarity::Negative, None).unwrap();
     assert_eq!(session.status(), Status::Sat);
-    let model = model(&session).unwrap();
+    let model = session.model().unwrap();
     assert_eq!(model, &[1, 2, -3, -4, -5, -6, -7, -8]);
     assert!(session.original.check_model(model));
 }
@@ -277,7 +270,7 @@ fn stop_keeps_root_and_above_root_sessions_inspectable() {
 fn load_checks_terminal_candidates_and_counts_root_work() {
     let mut empty = load(b"p cnf 0 0\n");
     assert_eq!(empty.status(), Status::Sat);
-    assert_eq!(model(&empty).unwrap(), &[]);
+    assert_eq!(empty.model().unwrap(), &[]);
     assert_rejects_after_terminal(&mut empty);
 
     let mut unsat = load(b"p cnf 1 1\n0\n");
@@ -288,7 +281,7 @@ fn load_checks_terminal_candidates_and_counts_root_work() {
 
     let units = load(b"p cnf 1 1\n1 0\n");
     assert_eq!(units.status(), Status::Sat);
-    assert_eq!(model(&units).unwrap(), &[1]);
+    assert_eq!(units.model().unwrap(), &[1]);
 
     let mut partial = load(b"p cnf 3 1\n1 0\n");
     assert_eq!(partial.value(1), Some(Some(true)));
@@ -324,6 +317,6 @@ fn rejected_model_is_an_error_and_closes_search() {
     assert_eq!(session.status(), Status::Failed);
     assert!(!session.inspect().can_search);
     assert_eq!(session.inspect().total.decisions, 1);
-    assert_eq!(model(&session), None);
+    assert_eq!(session.model(), None);
     assert_rejects_after_terminal(&mut session);
 }

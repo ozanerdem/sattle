@@ -48,7 +48,8 @@ pub fn negative_first<S: Session>(s: &mut S, slice: u64) -> Result<(), S::Error>
 pub fn positive_restart<S: Session>(s: &mut S, mut slice: u64) -> Result<(), S::Error> {
     while s.status() == Status::Searching {
         let work = s.search(slice, Polarity::Positive, None)?;
-        if s.status() == Status::Searching && work.conflicts > 0 && s.inspect().level > 0 {
+        let after = s.inspect();
+        if work.conflicts > 0 && after.status == Status::Searching && after.level > 0 {
             s.restart()?;
             slice = slice.saturating_mul(2);
         }

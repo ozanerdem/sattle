@@ -206,12 +206,14 @@ to `search`. A restart policy decides when to call `restart`. A strategy
 can combine both policies with other operations. Trace method arguments,
 observations, returned work and errors so another run can replay the calls.
 
-The host loads the input, sets an operation limit and invokes the strategy.
-A normal return while still searching stops the session with UNKNOWN.
-Propagate strategy errors separately. Only the host reads the candidate
-from the session and submits it for independent checking. The strategy
-cannot return a verdict. The [scripted example](../examples/strategies/src/main.rt)
-tests control flow. Confirm the proposed signatures with the pinned compiler.
+The host loads the input with an optional request limit. It drives the
+default policy with `run_default` or passes a policy to `run_strategy`.
+The [working policies](../working/src/strategy.rt) borrow the same
+`StrategySession` interface. They return success or an error. On a
+normal return, the driver stops an unfinished session with UNKNOWN and
+reads the status from the session. The host can read the checked model
+or replayed refutation from the session. A policy error returns to the
+caller without taking the normal stop path.
 
 ## Session methods and ownership
 
@@ -238,11 +240,13 @@ propagation and checks any model or refutation it reaches.
 
 | Method | Required state | Effect |
 | --- | --- | --- |
+| `Session::load_with_limit(original, request_limit)` | Decoded original formula | Settle root propagation, check any conclusion and set the host request limit. Use `None` for unlimited requests. At zero, an unfinished load ends with UNKNOWN. |
 | `status()`, `inspect()` | Any initialized session | Return status, level, assigned count, cumulative work and whether search is available. |
 | `value(variable)` | Any initialized session | Look up a variable from the original range. `Some(None)` means it is free and `None` means the index is outside that range. |
 | `search(decisions, polarity, first)` | Searching session and positive decision limit | Continue from the current trail for at most that many new decisions. An optional signed first literal must be in range and unassigned. Each other decision uses the lowest free variable and the requested polarity. |
 | `restart()` | Searching session above level zero | Drop all positive levels. Keep root implications, their reasons and learned clauses in derivation order. Settle propagation and return the work for this request. |
 | `stop()` | Searching session at any level | Set `Status::Unknown` with zero additional work. Keep the engine state available for inspection. |
+| `model()`, `refutation()` | Any initialized session | Borrow a checked model for SAT or a replayed refutation for UNSAT. Each accessor returns `None` when that candidate is unavailable. |
 
 At level zero, `restart()` returns `RestartAtRoot` while the session
 is searching. After SAT, UNSAT, UNKNOWN or failure, search, restart and
@@ -273,19 +277,22 @@ variable released by the restart. See the
 [restart and stop walkthrough](tasks/issue-17/WALKTHROUGH.md) for the
 tested request sequences and replayed refutation.
 
-A strategy can waste time by restarting repeatedly. The proposed host
-counts each accepted search, restart or simplification pass against its
-operation limit. Reads and rejected calls consume nothing. At zero,
-after loading or completing the last operation,
-end an unfinished session with UNKNOWN. This bounds engine operations
-but cannot interrupt a strategy looping between calls.
+The session counts each accepted search or restart against the host
+request limit. Reads, rejected requests and stopping consume no requests.
+The session settles each accepted request before applying the limit, so
+SAT, UNSAT and engine failure take precedence over UNKNOWN. A restart
+consumes a request even when it returns zero work. The remaining limit
+survives a restart. A limit bounds accepted engine requests. A policy can
+still loop between calls.
 
-The first default strategy repeatedly requests bounded search with the
-lowest unassigned variable first, negative polarity and no restarts. A
-second strategy tries positive polarity and restarts after a slice with
-conflicts when above root, doubling the next slice after each restart.
-Use deterministic tie breaks and record the initial slice size. Neither
-strategy has a private solve path.
+Both policies reject a zero initial decision slice and let the same
+search operation choose the lowest free variable. The default requests
+fixed slices with negative polarity and never restarts. The positive
+policy inspects the session after each search. It restarts only if the
+slice reported a conflict and search remains available above level zero.
+After a successful restart it doubles the next slice up to `u64::MAX`.
+The [policy fixtures](tasks/issue-18/EVIDENCE.md) record initial slices,
+request traces and model checks.
 
 ## Preprocessing and inprocessing
 
@@ -414,7 +421,7 @@ earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) fo
 | A. Read DIMACS and check models | — | The [parser tests](tasks/issue-9/EVIDENCE.md) cover retained clauses and malformed input. The [CNF evidence](tasks/issue-23/EVIDENCE.md) covers shared semantics and bounded literal conversion. The [model evidence](tasks/issue-10/EVIDENCE.md) covers the model checker theorem, truth-table agreement and rejection of invalid candidates. |
 | B. Propagate and undo decisions | A | The [B1 tests](tasks/issue-11/EVIDENCE.md) check normalization and exact trail restoration after undo. The [B2 tests](tasks/issue-12/EVIDENCE.md) compare watched propagation with a full clause scan and check model preservation, conflicts, and reasons. |
 | C. Learn and certify | B2 for learning, A4 for the RUP proof | The [checker proof](tasks/issue-24/EVIDENCE.md) establishes soundness for decoded RUP refutations. The [learning tests](tasks/issue-14/EVIDENCE.md) cover the worked example and a jump over an unrelated decision. The [root-conflict tests](tasks/issue-15/EVIDENCE.md) replay emitted traces for an input empty clause, contradictory units, and all four binary sign combinations. |
-| D. Drive bounded search | A3, C3 | Run both strategies through the same session methods. Compare uninterrupted and sliced runs with identical decisions. Verify rejected requests preserve state and a forced stop yields UNKNOWN. |
+| D. Drive bounded search | A3, C3 | The [strategy tests](tasks/issue-18/EVIDENCE.md) run both policies through the same session methods and cover restart, request exhaustion and the last allowed request. The [bounded search tests](tasks/issue-16/EVIDENCE.md) compare uninterrupted and sliced runs with identical decisions. |
 | E. Expose the solver CLI | D, standalone checker | Run SAT, UNSAT, stopped and malformed fixtures end to end. Check models and proofs outside the solver and document invocation and exit codes in the README. |
 | F. Exercise strategy interactions | D, standalone checker | Enumerate all subsets of the eight nonempty, non-tautological clauses over two variables without repeated variables. Compare completed runs to truth tables and replay seeded sequences including invalid requests. |
 | G. Simplify before search | First release | Compare runs with and without preprocessing. Replay each addition and check models against the original input. |
