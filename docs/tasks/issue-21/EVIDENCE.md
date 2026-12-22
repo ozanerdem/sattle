@@ -2,9 +2,9 @@
 
 [Execution plan v1](https://github.com/ozanerdem/sattle/issues/21#issuecomment-7937414486)
 starts from Sattle revision `5e251d5a89641075d2adb56b2aef086b0abb2716`.
-The native test sources are at Sattle revision
-`e5cd3cbdaf015d36b6eb7f9cfea3358a53781e03`. The build target, producer,
-and Python driver matched the Docker snapshot by SHA-256.
+The final native run used an archive of Sattle revision
+`3150424db644f0a745b5db6bdaf91b9def642bf6`, which includes the solver CLI
+merged into `main` at `a313466118ddca3615239b6ab2c1da8214a09eba`.
 The matrix uses the Rattle compiler at
 `3237c1496bb7566637d2bacf51c67d8c984d4e56` on Ubuntu 24.04.5 LTS
 for Linux amd64 under Rosetta with Bazel 9.3.1. The compiler SHA-256 is
@@ -18,8 +18,8 @@ with Python 3 available. Set `DRAT_TRIM` to the
 to include the external refutation comparisons in the Python suite.
 
 ```sh
-bazel test --jobs=1 --test_output=all //working:two_variable_certification_test \
-  //working:proof_check_test //working:working_test //certificate:check_test
+bazel test --jobs=1 --nocache_test_results --test_output=all //working:two_variable_certification_test \
+  //working:proof_check_test //working:working_test //certificate:check_test //:sattle_cli_test
 bazel run --jobs=1 //examples/strategies:strategies
 python3 scripts/check_readme.py
 python3 -B -m unittest discover -s scripts
@@ -33,9 +33,11 @@ the matrix at the 60-second limit for small tests. The matrix starts
 1,024 processes on a successful run, so the target uses Bazel's medium
 test size.
 
-The rerun passed all four Bazel targets. The matrix completed in 82.5
-seconds. Every completed verdict matched the truth table, and the
-standalone checker accepted all 512 candidates.
+The medium test passed the first rerun in 82.5 seconds. After integrating
+the solver CLI, the matrix passed again in 56.2 seconds. All five Bazel
+targets passed on the combined revision, including the CLI regression test.
+Every completed verdict matched the truth table, and the standalone checker
+accepted all 512 candidates.
 
 | Strategy | SAT | UNSAT | UNKNOWN |
 | --- | ---: | ---: | ---: |
