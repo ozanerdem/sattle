@@ -1,0 +1,225 @@
+use super::*;
+use std::collections::HashMap;
+
+const SHARED: &[u8] = b"p cnf 3 3\n-1 2 0\n-1 -2 0\n1 3 0\n";
+
+fn load(bytes: &[u8]) -> Session {
+    Session::load(dimacs::decode(bytes.to_vec()).unwrap()).unwrap()
+}
+
+fn model(session: &Session) -> Option<&[i64]> {
+    match &session.outcome {
+        Outcome::Sat { _model } => Some(_model.as_slice()),
+        _ => None,
+    }
+}
+
+fn trace(session: &Session) -> Option<Vec<Vec<i64>>> {
+    match &session.outcome {
+        Outcome::Unsat { _trace } => Some(_trace.iter().map(|clause| {
+            clause.iter().map(|literal| {
+                let variable = literal.index() as i64;
+                if literal.is_negative() { -variable } else { variable }
+            }).collect()
+        }).collect()),
+        _ => None,
+    }
+}
+
+fn decisions(session: &Session) -> Vec<i64> {
+    session.engine.trail().entries().iter().filter(|entry| entry.reason.is_none())
+        .map(|entry| signed_literal(&entry.literal)).collect()
+}
+
+#[test]
+fn sliced_search_finishes_conflicts_and_matches_continuous_search() {
+    for polarity in [Polarity::Positive, Polarity::Negative] {
+        let mut sliced = load(SHARED);
+        let initial = sliced.inspect().total;
+        let first = sliced.search(1, polarity, None).unwrap();
+        let conflicts = u64::from(polarity == Polarity::Positive);
+        assert_eq!(first, Work { decisions: 1, propagations: 2, conflicts, learned: conflicts });
+        let level = if polarity == Polarity::Positive { 0 } else { 1 };
+        assert_eq!(sliced.inspect(), View {
+            status: Status::Searching, level, assigned: 2, total: first, can_search: true,
+        });
+        assert_eq!(sliced.value(1), Some(Some(false)));
+        assert_eq!(sliced.value(2), Some(None));
+        assert_eq!(sliced.value(3), Some(Some(true)));
+        assert_eq!(sliced.engine.trail().next_pending().is_none(), true);
+        if polarity == Polarity::Positive {
+            let learned = sliced.engine.trail().database().clause(3).unwrap();
+            assert_eq!(learned.iter().map(signed_literal).collect::<Vec<_>>(), vec![-1]);
+            assert!(decisions(&sliced).is_empty());
+        } else {
+            assert_eq!(decisions(&sliced), vec![-1]);
+        }
+
+        let second = sliced.search(1, polarity, None).unwrap();
+        assert_eq!(second, Work { decisions: 1, propagations: 1, conflicts: 0, learned: 0 });
+        assert_eq!(sliced.status(), Status::Sat);
+        assert!(!sliced.inspect().can_search);
+        let next_decision = if polarity == Polarity::Positive { 2 } else { -2 };
+        assert_eq!(model(&sliced).unwrap(), &[-1, 3, next_decision]);
+        assert!(sliced.original.check_model(model(&sliced).unwrap()));
+
+        let mut continuous = load(SHARED);
+        let full = continuous.search(2, polarity, None).unwrap();
+        let mut sum = first;
+        sum.add(second);
+        assert_eq!(sum, full);
+        let mut total = initial;
+        total.add(sum);
+        assert_eq!(sliced.inspect().total, total);
+        assert_eq!(sliced.inspect(), continuous.inspect());
+        assert_eq!(decisions(&sliced), decisions(&continuous));
+        assert_eq!(model(&sliced), model(&continuous));
+        assert_eq!(snapshot(&sliced), snapshot(&continuous));
+    }
+}
+
+#[test]
+fn signed_override_applies_to_the_first_decision_only() {
+    let mut session = load(b"p cnf 3 0\n");
+    assert_eq!(session.value(0), None);
+    assert_eq!(session.value(4), None);
+    assert_eq!(session.value(3), Some(None));
+    session.search(2, Polarity::Positive, Some(-3)).unwrap();
+    assert_eq!(decisions(&session), vec![-3, 1]);
+    assert_eq!(session.value(3), Some(Some(false)));
+    assert_eq!(session.value(1), Some(Some(true)));
+    assert_eq!(session.value(2), Some(None));
+
+    session.search(1, Polarity::Negative, None).unwrap();
+    assert_eq!(session.status(), Status::Sat);
+    assert_eq!(model(&session).unwrap(), &[-3, 1, -2]);
+    assert!(session.original.check_model(model(&session).unwrap()));
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Snapshot {
+    view: View,
+    original: Vec<u8>,
+    first_free: u64,
+    entries: Vec<(i64, usize, Option<usize>)>,
+    levels: Vec<usize>,
+    positions: HashMap<u64, usize>,
+    cursor: usize,
+    conflict: Option<usize>,
+    clauses: Vec<Vec<i64>>,
+    watch_positions: Vec<[usize; 2]>,
+    watches: HashMap<i64, Vec<(usize, usize)>>,
+    model: Option<Vec<i64>>,
+    trace: Option<Vec<Vec<i64>>>,
+}
+
+fn snapshot(session: &Session) -> Snapshot {
+    let engine = &session.engine;
+    let trail = engine.trail();
+    Snapshot {
+        view: session.inspect(),
+        original: session.original.bytes().to_vec(),
+        first_free: session.first_free,
+        entries: trail.entries().iter().map(|entry| {
+            (signed_literal(&entry.literal), entry.level, entry.reason)
+        }).collect(),
+        levels: trail.level_starts().to_vec(),
+        positions: trail.entries().iter().map(|entry| {
+            let variable = entry.literal.variable;
+            (variable, *trail.positions.get(&variable).unwrap())
+        }).collect(),
+        cursor: trail.cursor(),
+        conflict: engine.conflict,
+        clauses: trail.database().clauses().iter().map(|clause| {
+            clause.iter().map(signed_literal).collect()
+        }).collect(),
+        watch_positions: engine.watch_positions.clone(),
+        watches: engine.watch_lists.iter().map(|(literal, watches)| {
+            (*literal, watches.iter().map(|watch| (watch.clause, watch.slot)).collect())
+        }).collect(),
+        model: model(session).map(|model| model.to_vec()),
+        trace: trace(session),
+    }
+}
+
+#[test]
+fn rejects_requests_without_changing_the_session() {
+    let mut session = load(SHARED);
+    session.search(1, Polarity::Positive, None).unwrap();
+    let before = snapshot(&session);
+    for (budget, first, error) in [
+        (0, None, SearchError::ZeroDecisions),
+        (1, Some(0), SearchError::InvalidFirstLiteral),
+        (1, Some(-4), SearchError::InvalidFirstLiteral),
+        (1, Some(i32::MIN), SearchError::InvalidFirstLiteral),
+        (1, Some(-1), SearchError::AssignedFirstLiteral),
+        (1, Some(-3), SearchError::AssignedFirstLiteral),
+    ] {
+        assert_eq!(session.search(budget, Polarity::Positive, first), Err(error));
+        assert_eq!(snapshot(&session), before);
+    }
+
+    session.search(1, Polarity::Positive, None).unwrap();
+    assert_rejects_after_terminal(&mut session);
+}
+
+fn assert_rejects_after_terminal(session: &mut Session) {
+    let before = snapshot(session);
+    assert_eq!(session.search(1, Polarity::Positive, None), Err(SearchError::NotSearching));
+    assert_eq!(snapshot(session), before);
+}
+
+#[test]
+fn load_checks_terminal_candidates_and_counts_root_work() {
+    let mut empty = load(b"p cnf 0 0\n");
+    assert_eq!(empty.status(), Status::Sat);
+    assert_eq!(model(&empty).unwrap(), &[]);
+    assert_rejects_after_terminal(&mut empty);
+
+    let mut unsat = load(b"p cnf 1 1\n0\n");
+    assert_eq!(unsat.status(), Status::Unsat);
+    assert_eq!(trace(&unsat), Some(vec![vec![]]));
+    assert_eq!(unsat.inspect().total, Work { conflicts: 1, ..Work::default() });
+    assert_rejects_after_terminal(&mut unsat);
+
+    let units = load(b"p cnf 1 1\n1 0\n");
+    assert_eq!(units.status(), Status::Sat);
+    assert_eq!(model(&units).unwrap(), &[1]);
+
+    let mut partial = load(b"p cnf 3 1\n1 0\n");
+    assert_eq!(partial.value(1), Some(Some(true)));
+    assert_eq!(partial.inspect().total, Work { propagations: 1, ..Work::default() });
+    assert_eq!(partial.search(1, Polarity::Negative, None).unwrap(),
+        Work { decisions: 1, propagations: 1, conflicts: 0, learned: 0 });
+    assert_eq!(partial.inspect().total,
+        Work { decisions: 1, propagations: 2, conflicts: 0, learned: 0 });
+}
+
+#[test]
+fn root_conflict_wins_at_the_decision_limit() {
+    let mut session = load(b"p cnf 2 4\n1 2 0\n1 -2 0\n-1 2 0\n-1 -2 0\n");
+    let work = session.search(1, Polarity::Positive, None).unwrap();
+    assert_eq!(work, Work { decisions: 1, propagations: 0, conflicts: 2, learned: 1 });
+    assert_eq!(session.status(), Status::Unsat);
+    assert_eq!(trace(&session), Some(vec![vec![-1], vec![]]));
+    let replay = session.engine.refute_root_conflict(&session.original).unwrap();
+    assert_eq!(replay.len(), 2);
+    assert_eq!(replay[0].len(), 1);
+    assert_eq!(replay[0][0].index(), 1);
+    assert!(replay[0][0].is_negative());
+    assert!(replay[1].is_empty());
+    assert_rejects_after_terminal(&mut session);
+}
+
+#[test]
+fn rejected_model_is_an_error_and_closes_search() {
+    let mut session = load(b"p cnf 1 0\n");
+    // Inject a mismatch between the original and the working formula.
+    session.original = dimacs::decode(b"p cnf 1 1\n-1 0\n".to_vec()).unwrap();
+    assert_eq!(session.search(1, Polarity::Positive, None), Err(SearchError::RejectedModel));
+    assert_eq!(session.status(), Status::Failed);
+    assert!(!session.inspect().can_search);
+    assert_eq!(session.inspect().total.decisions, 1);
+    assert_eq!(model(&session), None);
+    assert_rejects_after_terminal(&mut session);
+}

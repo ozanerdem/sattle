@@ -5,6 +5,9 @@
 use dimacs::{Literal, OriginalFormula};
 use std::collections::{HashMap, HashSet};
 
+mod session;
+pub use session::{Polarity, SearchError, Session, Status, View, Work};
+
 /// Stable index in this database. Learning appends clauses.
 pub type ClauseId = usize;
 

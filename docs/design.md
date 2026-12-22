@@ -45,9 +45,11 @@ with x preferred true.
 2. The engine backtracks to level zero, asserts ¬x and propagates z.
    The decision budget has run out, but these consequences belong to the
    same request.
-3. The strategy sees one decision, one conflict, one learned unit and a
-   root assignment of x false and z true. It can now choose either value
-   for y. Both give a model of the original formula.
+3. The request returns work for one decision, two fully processed trail
+   entries, one conflict and one learned unit. The session is still
+   searching at level zero with x false, z true and y free. The next
+   request can choose either value for y and finish with a total model
+   checked against the original formula.
 
 A second strategy can try x false first and avoid that conflict. Keep this
 example as a regression for both the decision boundary and the difference
@@ -230,29 +232,39 @@ watch lists for a fixed working database. Loading handles empty clauses
 and enqueues units before draining the trail. A decision requires closure
 without conflict. Propagation after a decision either drains the trail or
 reports the ID of a clause whose literals are all false. Undo drops the
-latest decision level and any conflict it produced. The proposed session
-requests below define the strategy-facing contract.
+latest decision level and any conflict it produced. The [working session](../working/src/session.rt)
+uses this engine for inspection and bounded search. Load resolves root
+propagation and checks any model or refutation it reaches.
 
 | Method | Required state | Effect |
 | --- | --- | --- |
-| `status()`, `inspect()` | Any initialized session | Return status, level, assigned count, cumulative work and available actions. Allow read-only lookup of a variable's value. |
-| `search(decisions, polarity, first)` | Unfinished session, positive decision limit, valid branching settings | Continue from the current trail for at most that many new decisions. An optional first literal must be in range and unassigned. |
-| `restart()` | Unfinished session above level zero | Drop all positive levels, retain root implications, learned clauses and proof history, then propagate to closure. |
-| `stop()` | Unfinished session | Return UNKNOWN and end the session. |
+| `status()`, `inspect()` | Any initialized session | Return status, level, assigned count, cumulative work and whether search is available. |
+| `value(variable)` | Any initialized session | Look up a variable from the original range. `Some(None)` means it is free and `None` means the index is outside that range. |
+| `search(decisions, polarity, first)` | Searching session and positive decision limit | Continue from the current trail for at most that many new decisions. An optional signed first literal must be in range and unassigned. Each other decision uses the lowest free variable and the requested polarity. |
+| Proposed `restart()` | Unfinished session above level zero | Drop all positive levels, retain root implications, learned clauses and proof history, then propagate to closure. |
+| Proposed `stop()` | Unfinished session | Return UNKNOWN and end the session. |
 
-Validate requests before mutation. Reject an invalid request with a reason
-and leave the session, counters and proof unchanged. Each accepted search
-or restart updates the status and returns changes in decisions, propagations,
-conflicts and learned clauses. Count one propagation per trail literal
-processed, separately from watch visits.
+Invalid search requests return an error before changing the trail, watches,
+learned clauses, candidate or counters. Each successful search returns its
+own counts of decisions, conflicts, learned clauses and fully processed
+trail entries. Work spent on root propagation and conflict detection during
+load goes into the cumulative totals. The counters saturate at the maximum
+`u64` value.
 
 A decision limit controls branching only. Finish conflict analysis,
 backtracking, assertion and any further propagation before returning.
-A model or root contradiction takes precedence over budget exhaustion.
-Otherwise the session stays resumable. A strategy can waste time by
-restarting repeatedly. The session counts each accepted search, restart
-or simplification pass against the host limit. Reads and rejected calls
-consume nothing. At zero, after loading or completing the last operation,
+A total model checked against the original formula or a root refutation
+that passes replay takes precedence over budget exhaustion. These are
+internal candidates for the host to certify. If the engine or a check
+fails during search, the call returns an error and the session reports
+`Failed` with search disabled. A session that reaches the decision limit at
+propagation closure while still searching can resume from its current trail
+and learned clauses.
+
+A strategy can waste time by restarting repeatedly. The proposed host
+counts each accepted search, restart or simplification pass against its
+operation limit. Reads and rejected calls consume nothing. At zero,
+after loading or completing the last operation,
 end an unfinished session with UNKNOWN. This bounds engine operations
 but cannot interrupt a strategy looping between calls.
 

@@ -114,7 +114,13 @@ The expected output is `Strategy examples passed`. See the
 The host loads the formula and lends the strategy a mutable session.
 Call a method to run an operation immediately. `Work` counts decisions,
 propagations, conflicts and learned clauses during that call. The
-read-only `View` includes cumulative work and the current decision level.
+read-only `View` includes cumulative work, status, the current decision
+level, the number assigned and whether search is available.
+`value(3)` returns `Some(Some(true))` when variable 3 is true,
+`Some(None)` while it is free and `None` if its index is outside the
+declared range. The working engine implements these observations and
+bounded search. The sample trait also shows the proposed restart and
+stop methods.
 
 <!-- readme:start session -->
 ```rust
@@ -122,6 +128,7 @@ pub trait Session {
     type Error;
     fn status(&self) -> Status;
     fn inspect(&self) -> View;
+    fn value(&self, variable: u64) -> Option<Option<bool>>;
     fn search(&mut self, decisions: u64, polarity: Polarity, first: Option<i32>)
         -> Result<Work, Self::Error>;
     fn restart(&mut self) -> Result<Work, Self::Error>;
@@ -375,6 +382,10 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 - **Implemented** — [Refutations for root conflicts](docs/tasks/issue-15/WALKTHROUGH.md).
   The working engine returns the learned clauses in derivation order,
   followed by the empty clause, after replay against the original formula.
-- **Missing** — [Session methods and bounded search](https://github.com/ozanerdem/sattle/issues/5),
+- **Implemented** — [Session inspection and bounded search](docs/tasks/issue-16/WALKTHROUGH.md).
+  A strategy can inspect assignments and request a decision slice. The
+  session finishes propagation and conflict handling before returning and
+  checks terminal candidates against the original formula.
+- **Missing** — [Restart, stop and strategy clients](https://github.com/ozanerdem/sattle/issues/5),
   the [solver CLI](https://github.com/ozanerdem/sattle/issues/6) and
   [strategy interaction tests](https://github.com/ozanerdem/sattle/issues/7).

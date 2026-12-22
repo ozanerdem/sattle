@@ -4,7 +4,7 @@
 pub enum Polarity { Negative, Positive }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Status { Searching, Sat, Unsat, Unknown }
+pub enum Status { Searching, Sat, Unsat, Failed, Unknown }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Work {
@@ -15,9 +15,11 @@ pub struct Work {
 }
 
 pub struct View {
+    pub status: Status,
     pub level: usize,
     pub assigned: usize,
     pub total: Work,
+    pub can_search: bool,
 }
 
 // readme:start session
@@ -25,6 +27,7 @@ pub trait Session {
     type Error;
     fn status(&self) -> Status;
     fn inspect(&self) -> View;
+    fn value(&self, variable: u64) -> Option<Option<bool>>;
     fn search(&mut self, decisions: u64, polarity: Polarity, first: Option<i32>)
         -> Result<Work, Self::Error>;
     fn restart(&mut self) -> Result<Work, Self::Error>;
@@ -156,7 +159,20 @@ impl Session for Script<'_> {
     type Error = Call;
     fn status(&self) -> Status { self.status }
     fn inspect(&self) -> View {
-        View { level: self.level, assigned: self.level, total: self.total }
+        View {
+            status: self.status,
+            level: self.level,
+            assigned: self.level,
+            total: self.total,
+            can_search: self.status == Status::Searching,
+        }
+    }
+    fn value(&self, variable: u64) -> Option<Option<bool>> {
+        // The script simulates three variables, one false assignment per level.
+        if variable == 0 || variable > 3 {
+            return None;
+        }
+        Some(if variable <= self.level as u64 { Some(false) } else { None })
     }
     fn search(&mut self, n: u64, p: Polarity, first: Option<i32>) -> Result<Work, Call> {
         let call = Call::Search(n, p, first);
@@ -207,6 +223,12 @@ fn main() {
     let mut limited = script(&positive, 1);
     positive_restart(&mut limited, 2).unwrap();
     assert_eq!(limited.status(), Unknown);
+    assert_eq!(limited.inspect().status, Unknown);
+    assert_eq!(limited.inspect().total.conflicts, 1);
+    assert!(!limited.inspect().can_search);
+    assert_eq!(limited.value(1), Some(Some(false)));
+    assert_eq!(limited.value(2), Some(None));
+    assert_eq!(limited.value(0), None);
     let root = [(Search(1, Positive, None), Searching, 0, 1),
                 (Search(1, Positive, None), Sat, 0, 0)];
     positive_restart(&mut script(&root, 2), 1).unwrap();
