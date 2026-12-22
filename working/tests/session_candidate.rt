@@ -1,0 +1,62 @@
+#![dialect(Rust)]
+
+use std::env;
+use std::fs::File;
+use std::io::{self, Write};
+
+use working::{Session, Status, negative_first, positive_restart, run_strategy};
+
+fn run() -> Result<(), &'static str> {
+    let usage = "usage: session_candidate FORMULA.cnf negative|positive-restart";
+    let mut args = env::args_os().skip(1);
+    let path = args.next().ok_or(usage)?;
+    let policy = args.next().ok_or(usage)?;
+    if args.next().is_some() {
+        return Err(usage);
+    }
+
+    let mut file = File::open(path).map_err(|_| "could not open formula")?;
+    let original = dimacs::load(&mut file).map_err(|_| "could not read formula")?;
+    let mut session = Session::load_with_limit(original, Some(64)).map_err(|_| "session load failed")?;
+    let status = match policy.as_os_str().as_encoded_bytes() {
+        b"negative" => run_strategy(&mut session, |access| negative_first(access, 1)),
+        b"positive-restart" => run_strategy(&mut session, |access| positive_restart(access, 1)),
+        _ => return Err(usage),
+    }.map_err(|_| "strategy failed")?;
+
+    let output_error = |_| "could not write candidate";
+    let mut output = io::stdout().lock();
+    match status {
+        Status::Sat => {
+            let model = session.model().ok_or("session returned SAT without a model")?;
+            writeln!(&mut output, "s SATISFIABLE").map_err(output_error)?;
+            write!(&mut output, "v ").map_err(output_error)?;
+            for literal in model {
+                write!(&mut output, "{} ", literal).map_err(output_error)?;
+            }
+            writeln!(&mut output, "0").map_err(output_error)?;
+        }
+        Status::Unsat => {
+            let trace = session.refutation().ok_or("session returned UNSAT without a refutation")?;
+            writeln!(&mut output, "s UNSATISFIABLE").map_err(output_error)?;
+            for clause in trace {
+                for literal in clause.as_slice() {
+                    let index = literal.index() as i64;
+                    let signed = if literal.is_negative() { -index } else { index };
+                    write!(&mut output, "{} ", signed).map_err(output_error)?;
+                }
+                writeln!(&mut output, "0").map_err(output_error)?;
+            }
+        }
+        Status::Unknown => writeln!(&mut output, "s UNKNOWN").map_err(output_error)?,
+        Status::Searching | Status::Failed => return Err("session did not produce a verdict"),
+    }
+    output.flush().map_err(output_error)
+}
+
+fn main() {
+    if let Err(error) = run() {
+        eprintln!("{}", error);
+        std::process::exit(1);
+    }
+}

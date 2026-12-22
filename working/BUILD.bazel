@@ -48,3 +48,27 @@ sh_test(
     ],
     tags = ["runs_program"],
 )
+
+rattle_binary(
+    name = "session_candidate",
+    testonly = True,
+    root = "tests/session_candidate.rt",
+    srcs = ["tests/session_candidate.rt"],
+    deps = [":working", "//dimacs", "@rattle//library/std"],
+    proved = False,
+)
+
+sh_test(
+    name = "two_variable_certification_test",
+    size = "small",
+    srcs = ["tests/two_variable_certification_test.py"],
+    args = [
+        "$(rootpath :session_candidate)",
+        "$(rootpath //certificate:check)",
+    ],
+    data = [
+        ":session_candidate",
+        "//certificate:check",
+    ],
+    tags = ["runs_program"],
+)
