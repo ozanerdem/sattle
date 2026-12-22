@@ -431,4 +431,7 @@ then run `python3 scripts/check_readme.py --write`. Follow the
   Both use the working session. The tests check models on the same
   formula, exercise a restart above level zero, and cover exhaustion
   and a conclusion on the last allowed request.
-- **Missing** — [Strategy interaction tests](https://github.com/ozanerdem/sattle/issues/7).
+- **Verified in Docker on macOS** — [Both strategies on 256 two-variable formulas](docs/tasks/issue-21/WALKTHROUGH.md).
+  All 512 session verdicts agreed with truth tables, and the standalone
+  checker accepted every model and refutation.
+- **Missing** — [Seeded request replay](https://github.com/ozanerdem/sattle/issues/22).
