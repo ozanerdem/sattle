@@ -386,6 +386,9 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 - **Implemented** — A pinned Rattle toolchain and a
   [CLI for one DIMACS formula](docs/tasks/issue-19/WALKTHROUGH.md).
   SAT and UNSAT output include evidence accepted by the standalone checker.
+  [Executable tests](docs/tasks/issue-20/WALKTHROUGH.md) evaluate both
+  strategies' SAT models against the input and replay their UNSAT
+  refutations with an independent checker.
 - **Implemented** — [Shared CNF semantics in AnTT](docs/tasks/issue-23/WALKTHROUGH.md)
   and a proved conversion from a decoded signed integer to a bounded literal.
 - **Implemented** — [Independent refutation checks for DIMACS fixtures](docs/tasks/issue-13/WALKTHROUGH.md).

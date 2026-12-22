@@ -2,12 +2,15 @@
 set -euo pipefail
 
 solver=$PWD/$1 checker=$PWD/$2
+model_check=$PWD/$3 refutation_check=$PWD/$4
 output="$TEST_TMPDIR/output"
 errors="$TEST_TMPDIR/errors"
 export TMPDIR="$TEST_TMPDIR/staging"
 mkdir "$TMPDIR"
 formula="$TEST_TMPDIR/example.cnf"
 unsat="$TEST_TMPDIR/unsat.cnf"
+malformed="$TEST_TMPDIR/malformed.cnf"
+printf 'p cnf 1 1\n1\n' > "$malformed"
 
 cat > "$formula" <<'CNF'
 c preserve this comment for the checker
@@ -43,20 +46,44 @@ expect_error() {
     grep -F -- "$message" "$errors" >&2
 }
 
-expect_exit 10 "$solver" --strategy negative --slice 1 < "$formula" > "$output"
-cmp "$output" <(printf 's SATISFIABLE\nv -1 3 -2 0\n')
-"$checker" "$formula" "$output"
-
-expect_exit 10 "$solver" --strategy positive-restart --slice 1 - < "$formula" > "$output"
-cmp "$output" <(printf 's SATISFIABLE\nv -1 3 2 0\n')
-"$checker" "$formula" "$output"
-
 expect_exit 20 "$solver" "$unsat" > "$output"
 cmp "$output" <(printf 's UNSATISFIABLE\n1 0\n0\n')
 "$checker" "$unsat" "$output"
 
 expect_exit 0 "$solver" --request-limit 1 "$formula" > "$output"
 cmp "$output" <(printf 's UNKNOWN\n')
+
+for strategy in negative positive-restart; do
+    printf 'Checking %s from the executable\n' "$strategy"
+    expect_exit 10 "$solver" --strategy "$strategy" --slice 1 - < "$formula" > "$output"
+    python3 "$model_check" "$formula" "$output"
+    "$checker" "$formula" "$output"
+    case "$strategy" in
+        negative) example_model='v -1 3 -2 0' ;;
+        positive-restart) example_model='v -1 3 2 0' ;;
+    esac
+    cmp "$output" <(printf 's SATISFIABLE\n%s\n' "$example_model")
+    printf 'SAT model passed both checks\n'
+
+    expect_exit 20 "$solver" --strategy "$strategy" --slice 1 "$unsat" > "$output"
+    test "$(head -n 1 "$output")" = 's UNSATISFIABLE'
+    "$checker" "$unsat" "$output"
+    if [[ -n ${DRAT_TRIM:-} ]]; then
+        proof="$TEST_TMPDIR/refutation.rup"
+        tail -n +2 "$output" > "$proof"
+        python3 "$refutation_check" --drat-trim "$DRAT_TRIM" "$unsat" "$proof"
+    fi
+    printf 'UNSAT refutation passed the standalone checker\n'
+
+    expect_exit 0 "$solver" --strategy "$strategy" --request-limit 1 "$formula" > "$output"
+    cmp "$output" <(printf 's UNKNOWN\n')
+    expect_error 'malformed DIMACS input' "$solver" --strategy "$strategy" "$malformed"
+    printf 'Stopped and malformed input published no certificate\n'
+done
+if [[ -z ${DRAT_TRIM:-} ]]; then
+    printf 'External refutation replay skipped. Set DRAT_TRIM to enable it.\n'
+fi
+
 expect_exit 0 "$solver" --request-limit 0 "$formula" > "$output"
 cmp "$output" <(printf 's UNKNOWN\n')
 printf 'p cnf 1 1\n1 0\n' > "$TEST_TMPDIR/root.cnf"
@@ -138,6 +165,10 @@ case "$WORKER_MODE" in
         cp "$FORMULA" "$1/input.cnf"
         printf 's SATISFIABLE\n' > "$1/candidate"
         ;;
+    trailing)
+        cp "$FORMULA" "$1/input.cnf"
+        printf 's SATISFIABLE\nv -1 3 -2 0 extra\n' > "$1/candidate"
+        ;;
 esac
 exit 10
 WORKER
@@ -146,6 +177,7 @@ WORKER_MODE=mismatch RUNFILES_DIR="$fake" expect_error 'solver exit status does 
 WORKER_MODE=unknown RUNFILES_DIR="$fake" expect_error 'solver exit status does not match the staged claim' "$fake/sattle"
 cp "$checker" "$fake/_main/certificate/check"
 WORKER_MODE=truncated RUNFILES_DIR="$fake" expect_error 'malformed candidate' "$fake/sattle"
+WORKER_MODE=trailing RUNFILES_DIR="$fake" expect_error 'malformed candidate' "$fake/sattle"
 
 # Each invocation should clean up its staging directory.
 test -z "$(ls -A -- "$TMPDIR")"
