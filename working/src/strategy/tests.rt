@@ -262,3 +262,38 @@ fn scripted_default_keeps_slice_after_above_root_conflict() {
         Request::Search(2, Polarity::Negative),
     ]);
 }
+
+#[test]
+fn identical_policies_with_and_without_preprocessing_check_sat_and_unsat() {
+    let sat = b"p cnf 2 3\n1 2 0\n1 -2 0\n-1 2 0\n".as_slice();
+    let unsat = b"p cnf 3 4\n1 2 0\n1 -2 0\n-1 3 0\n-1 -3 0\n".as_slice();
+    for (input, expected) in [(sat, Status::Sat), (unsat, Status::Unsat)] {
+        let original = dimacs::decode(input.to_vec()).unwrap();
+        let mut plain = load(input, 8);
+        let mut prepared = load(input, 1);
+        assert_eq!(run_strategy(&mut plain, |s| negative_first(s, 1)).unwrap(), expected);
+        let status = run_strategy(&mut prepared, |s| {
+            assert_eq!(s.preprocess(1)?, PreprocessWork { attempts: 1, additions: 1 });
+            assert_eq!(s.status(), expected);
+            assert_eq!(s.inspect().total.decisions, 0);
+            assert_eq!(s.inspect().total.learned, 0);
+            assert_eq!(s.inspect().total.conflicts, u64::from(expected == Status::Unsat));
+            if expected == Status::Sat {
+                assert_eq!(s.value(1), Some(Some(true)));
+                assert_eq!(s.value(2), Some(Some(true)));
+                assert_eq!(s.inspect().total.propagations, 2);
+            }
+            negative_first(s, 1)
+        }).unwrap();
+        assert_eq!(status, expected);
+        assert!(plain.inspect().total.decisions > 0);
+        for session in [&plain, &prepared] {
+            if expected == Status::Sat {
+                assert!(original.check_model(session.model().unwrap()));
+            } else {
+                let proof = session.refutation().unwrap();
+                assert!(proof.last().unwrap().is_empty());
+            }
+        }
+    }
+}

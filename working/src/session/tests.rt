@@ -96,6 +96,7 @@ struct Snapshot {
     original: Vec<u8>,
     first_free: u64,
     requests_left: Option<u64>,
+    can_preprocess: bool,
     entries: Vec<(i64, usize, Option<usize>)>,
     levels: Vec<usize>,
     positions: HashMap<u64, usize>,
@@ -117,6 +118,7 @@ fn snapshot(session: &Session) -> Snapshot {
         original: session.original.bytes().to_vec(),
         first_free: session.first_free,
         requests_left: session.requests_left,
+        can_preprocess: session.can_preprocess,
         entries: trail.entries().iter().map(|entry| {
             (signed_literal(&entry.literal), entry.level, entry.reason)
         }).collect(),
@@ -166,6 +168,8 @@ fn assert_rejects_after_terminal(session: &mut Session) {
     assert_eq!(session.restart(), Err(SearchError::NotSearching));
     assert_eq!(snapshot(session), before);
     assert_eq!(session.stop(), Err(SearchError::NotSearching));
+    assert_eq!(snapshot(session), before);
+    assert_eq!(session.preprocess(1), Err(SearchError::NotSearching));
     assert_eq!(snapshot(session), before);
 }
 
@@ -320,5 +324,80 @@ fn rejected_model_is_an_error_and_closes_search() {
     assert!(!session.inspect().can_search);
     assert_eq!(session.inspect().total.decisions, 1);
     assert_eq!(session.model(), None);
+    assert_rejects_after_terminal(&mut session);
+}
+
+const PREPROCESS_BINARY: &[u8] = b"p cnf 4 3\n1 2 3 0\n1 2 -3 0\n4 0\n";
+
+#[test]
+fn preprocessing_rejections_preserve_the_session_and_request_budget() {
+    let original = dimacs::decode(PREPROCESS_BINARY.to_vec()).unwrap();
+    let mut session = Session::load_with_limit(original, Some(3)).unwrap();
+    let before = snapshot(&session);
+    assert_eq!(session.preprocess(0), Err(SearchError::ZeroPreprocessBudget));
+    assert_eq!(snapshot(&session), before);
+    assert_eq!(session.search(0, Polarity::Negative, None), Err(SearchError::ZeroDecisions));
+    assert_eq!(snapshot(&session), before);
+
+    assert_eq!(session.preprocess(2), Ok(PreprocessWork { attempts: 2, additions: 0 }));
+    let after = snapshot(&session);
+    assert_eq!(after.requests_left, Some(2));
+    assert_eq!(after.clauses, before.clauses);
+    assert_eq!(after.view, before.view);
+    assert_eq!(session.preprocess(3), Err(SearchError::PreprocessUnavailable));
+    assert_eq!(snapshot(&session), after);
+}
+
+#[test]
+fn accepted_search_closes_preprocessing_even_at_root() {
+    let mut backjumped = load(SHARED);
+    backjumped.search(1, Polarity::Positive, None).unwrap();
+    let root = snapshot(&backjumped);
+    assert_eq!(root.view.level, 0);
+    assert_eq!(backjumped.preprocess(1), Err(SearchError::PreprocessUnavailable));
+    assert_eq!(snapshot(&backjumped), root);
+
+    let mut restarted = load(PREPROCESS_BINARY);
+    restarted.search(1, Polarity::Negative, None).unwrap();
+    let above = snapshot(&restarted);
+    assert_eq!(above.view.level, 1);
+    assert_eq!(restarted.preprocess(1), Err(SearchError::PreprocessUnavailable));
+    assert_eq!(snapshot(&restarted), above);
+    restarted.restart().unwrap();
+    let root = snapshot(&restarted);
+    assert_eq!(root.view.level, 0);
+    assert_eq!(restarted.preprocess(1), Err(SearchError::PreprocessUnavailable));
+    assert_eq!(snapshot(&restarted), root);
+}
+
+#[test]
+fn preprocessing_addition_can_be_used_again_after_restart() {
+    let mut session = load(PREPROCESS_BINARY);
+    assert_eq!(session.preprocess(3), Ok(PreprocessWork { attempts: 3, additions: 1 }));
+    let prepared = snapshot(&session);
+    assert_eq!(prepared.clauses.last().unwrap(), &vec![1, 2]);
+    assert_eq!(prepared.entries, vec![(4, 0, Some(2))]);
+
+    session.search(1, Polarity::Negative, None).unwrap();
+    assert_eq!(snapshot(&session).entries, vec![(4, 0, Some(2)), (-1, 1, None), (2, 1, Some(3))]);
+    session.restart().unwrap();
+    let restarted = snapshot(&session);
+    assert_eq!(restarted.entries, prepared.entries);
+    assert_eq!(restarted.clauses, prepared.clauses);
+    let before = snapshot(&session);
+    assert_eq!(session.preprocess(3), Err(SearchError::PreprocessUnavailable));
+    assert_eq!(snapshot(&session), before);
+
+    session.search(4, Polarity::Negative, None).unwrap();
+    assert!(session.original.check_model(session.model().unwrap()));
+}
+
+#[test]
+fn unfinished_preprocessing_consumes_the_last_request() {
+    let original = dimacs::decode(PREPROCESS_BINARY.to_vec()).unwrap();
+    let mut session = Session::load_with_limit(original, Some(1)).unwrap();
+    assert_eq!(session.preprocess(3), Ok(PreprocessWork { attempts: 3, additions: 1 }));
+    assert_eq!(session.status(), Status::Unknown);
+    assert_eq!(snapshot(&session).clauses.last().unwrap(), &vec![1, 2]);
     assert_rejects_after_terminal(&mut session);
 }

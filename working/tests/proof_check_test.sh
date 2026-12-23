@@ -23,8 +23,9 @@ check_fixture "$units"
 cmp "$proof" <(printf '0\n')
 check_fixture "$binary" 1
 cmp "$proof" <(printf '%s\n' '-1 0' '0')
-check_fixture "$vivification" vivify
+check_fixture "$vivification" preprocess
 cmp "$proof" <(printf '%s\n' '2 0' '0')
+check_fixture "$vivification" search
 
 printf 's UNSATISFIABLE\n0\n' > "$certificate"
 status=0
