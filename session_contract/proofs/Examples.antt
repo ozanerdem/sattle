@@ -1,0 +1,93 @@
+from Prim.Native.Nat use ℕ
+use Rattle.cnf.specs as cnf
+from Rattle.session_contract.crate.proofs.Session use
+  Advances, AdditionKind, AppliesBudget, Checks, Clauses, Closed, Engine, Extends, Finishes,
+  Outcome, Phase, State, Step, Unfinished, formula,
+  add, after_search, before_search, checked_model, failed, inprocess, keep_failure, keep_model, keep_refutation,
+  learning, limited, preprocess, preprocessed, rejected, same, sat, unsat
+from std.Bool use Bool, false, true, false≢true
+from std.List use [], ◌∷◌, ◌++◌, append_assoc, append-nil
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+abbrev before_search_flag : Phase → Bool
+before_search_flag before_search = true
+before_search_flag preprocessed = false
+before_search_flag after_search = false
+
+abbrev after_search_flag : Phase → Bool
+after_search_flag before_search = false
+after_search_flag preprocessed = false
+after_search_flag after_search = true
+
+pub rejects_early_inprocessing : {original : cnf.Formula} {checks : Checks original}
+  (state : State original.variable_count) (attempts : ℕ) →
+  state.phase ≡ before_search → Step checks state state
+rejects_early_inprocessing state attempts early =
+  rejected (inprocess attempts) λ allowed.
+    false≢true (ap after_search_flag (sym early ∙ allowed.1.0))
+
+pub rejects_preprocessing_twice : {original : cnf.Formula} {checks : Checks original}
+  (state : State original.variable_count) (attempts : ℕ) →
+  state.phase ≡ preprocessed → Step checks state state
+rejects_preprocessing_twice state attempts used =
+  rejected (preprocess attempts) λ allowed.
+    false≢true (ap before_search_flag (sym used ∙ allowed.1.0))
+
+pub rejects_late_preprocessing : {original : cnf.Formula} {checks : Checks original}
+  (state : State original.variable_count) (attempts : ℕ) →
+  state.phase ≡ after_search → Step checks state state
+rejects_late_preprocessing state attempts late =
+  rejected (preprocess attempts) λ allowed.
+    false≢true (ap before_search_flag (sym late ∙ allowed.1.0))
+
+history_suffix : {original : cnf.Formula} {checks : Checks original} {kind : AdditionKind}
+  {base prior current : Clauses original.variable_count} →
+  Extends checks kind base prior current →
+  (suffix : Clauses original.variable_count) × (prior ++ suffix ≡ current)
+history_suffix {prior = prior} same = ([], append-nil prior)
+history_suffix {prior = prior} (add {clause = clause} earlier _) =
+  let retained = history_suffix earlier in
+  (retained.0 ++ [ clause ],
+    sym (append_assoc prior retained.0 [ clause ]) ∙ ap (λ log. log ++ [ clause ]) retained.1)
+
+-- The old log is an ordered prefix of the log returned after restart settles.
+pub restart_keeps_history : {original : cnf.Formula} {checks : Checks original}
+  {before after : Engine original.variable_count} →
+  Advances checks learning before after →
+  (suffix : Clauses original.variable_count) × (before.history ++ suffix ≡ after.history)
+restart_keeps_history advance = history_suffix advance.additions
+
+no_zero_variable : cnf.Variable 0 → ⊥
+no_zero_variable variable =
+  let positive = variable.in_range.0 in
+  let within = variable.in_range.1 in
+  omega
+
+abbrev empty_model : cnf.Assignment 0
+empty_model _ = false
+
+-- Even at a zero host limit, a closed load of the empty formula can
+-- return its checked empty model and cannot settle as unfinished.
+pub zero_variables_are_complete : (engine : Engine 0) → ¬ Unfinished engine
+zero_variables_are_complete engine pending = no_zero_variable pending.1.0
+
+pub empty_load_returns_model : {checks : Checks (formula {count = 0} [])} →
+  (engine : Engine 0) → Closed engine → Finishes checks engine (limited 0) (sat empty_model)
+empty_load_returns_model engine closed = record {
+  settled = sat empty_model;
+  settlement = checked_model empty_model (λ variable _. no_zero_variable variable) closed
+    (cnf.no_clauses 0 empty_model);
+  budget_result = keep_model;
+}
+
+pub zero_budget_keeps_model : {count : ℕ} {model : cnf.Assignment count} {outcome : Outcome count} →
+  AppliesBudget (limited 0) (sat model) outcome → outcome ≡ sat model
+zero_budget_keeps_model keep_model = refl
+
+pub zero_budget_keeps_refutation : {count : ℕ} {trace : Clauses count} {outcome : Outcome count} →
+  AppliesBudget (limited 0) (unsat trace) outcome → outcome ≡ unsat trace
+zero_budget_keeps_refutation keep_refutation = refl
+
+pub zero_budget_keeps_failure : {count : ℕ} {outcome : Outcome count} →
+  AppliesBudget (limited 0) failed outcome → outcome ≡ failed
+zero_budget_keeps_failure keep_failure = refl

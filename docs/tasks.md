@@ -128,10 +128,11 @@ These follow-ups are outside the first solver epic.
 - **Level 2** begins with the [normalization equivalence proof](tasks/issue-26/WALKTHROUGH.md)
   in [#26](https://github.com/ozanerdem/sattle/issues/26). The remaining proofs
   cover trail updates, propagation, learning and undo.
-- **Level 3** starts with [#27](https://github.com/ozanerdem/sattle/issues/27)
-  after #26. Prove the abstract request theorem for finite traces under
-  explicit transition assumptions. Prove that the engine meets those assumptions
-  using the Level 2 results before claiming strategy-independent soundness.
+- **Level 3** begins with the [abstract session theorem](tasks/issue-27/WALKTHROUGH.md)
+  in [#27](https://github.com/ozanerdem/sattle/issues/27). It covers finite
+  request traces under explicit transition assumptions. The remaining proof
+  must use the Level 2 results to show that the working engine meets those
+  assumptions.
 
 ## Evidence for each leaf
 

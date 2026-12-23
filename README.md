@@ -23,8 +23,8 @@ on the example below.
 
 The solver executable uses Rattle’s unproved build mode. A separate
 [smoke library](#check-the-rattle-toolchain) gives the toolchain a total
-Boolean function with a postcondition to verify. We plan to verify Sattle
-in three stages, beginning with the evidence a user can check.
+Boolean function with a postcondition to verify. The verification work
+has three levels, beginning with the evidence a user can check.
 
 1. **Certified answers.** The [model checker](docs/tasks/issue-10/WALKTHROUGH.md)
    is proved to accept exactly those candidates that use only declared
@@ -43,9 +43,11 @@ in three stages, beginning with the evidence a user can check.
    preserves exactly the original models. The proof covers the check of
    the complete original and normalized databases after decoding.
    Proofs for trail updates, propagation, learning and undo remain open.
-3. **Strategy-independent soundness.** Prove that every completed answer
-   is correct for any policy using the checked interface. A policy can
-   still waste time or stop with UNKNOWN.
+3. **Strategy-independent soundness.** The [abstract session theorem](docs/tasks/issue-27/WALKTHROUGH.md)
+   proves that every completed answer is correct for any policy using
+   the session, assuming the engine implements the transition and
+   evidence-checking contracts. Proving that the working engine
+   implements those contracts remains open.
 
 See the [proof boundaries](docs/design.md#verification-plan) and
 [task dependencies](docs/tasks.md).
@@ -414,6 +416,9 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 
 ## Current status
 
+- **Proved for the abstract session** — [Strategy-independent soundness](docs/tasks/issue-27/WALKTHROUGH.md)
+  follows from the contracts for session operations and terminal evidence.
+  The concrete engine still needs proofs that it implements those contracts.
 - **Implemented** — [Bounded clause vivification at root](docs/tasks/issue-29/WALKTHROUGH.md)
   in the working engine. The pass checks shorter clauses by reverse unit
   propagation and keeps accepted additions in proof order.

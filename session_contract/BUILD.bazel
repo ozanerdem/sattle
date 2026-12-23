@@ -1,0 +1,7 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "session_contract",
+    deps = ["//cnf", "@rattle//library/std"],
+    proved = True,
+)
