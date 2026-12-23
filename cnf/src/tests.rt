@@ -1,4 +1,55 @@
-use super::{MAX_VARIABLE_COUNT, check_model, decode_literal};
+use super::{Literal, MAX_VARIABLE_COUNT, NormalizationStep, check_model, check_normalization, decode_literal};
+use super::normalization::{check_retained_clause, check_tautology};
+
+fn key(variable: u64, negative: bool) -> Literal {
+    Literal { variable, negative }
+}
+
+#[test]
+fn checks_both_directions_of_literal_retention() {
+    let positive = key(1, false);
+    let negative = key(1, true);
+    assert!(check_retained_clause(&[positive, positive], &[positive], &[0, 0], &[0]));
+    assert!(check_retained_clause(&[], &[], &[], &[]));
+    assert!(!check_retained_clause(&[positive, negative], &[positive], &[0, 0], &[0]));
+    assert!(!check_retained_clause(&[positive], &[positive, negative], &[0], &[0, 0]));
+    assert!(!check_retained_clause(&[positive], &[positive], &[], &[0]));
+    assert!(!check_retained_clause(&[positive], &[positive], &[1], &[0]));
+}
+
+#[test]
+fn skips_only_clauses_with_a_checked_complementary_pair() {
+    let positive = key(1, false);
+    let negative = key(1, true);
+    assert!(check_tautology(&[positive, negative], 0, 1));
+    assert!(check_tautology(&[positive, negative], 1, 0));
+    assert!(!check_tautology(&[positive, positive], 0, 1));
+    assert!(!check_tautology(&[positive, key(2, true)], 0, 1));
+    assert!(!check_tautology(&[negative], 0, 1));
+    assert!(!check_tautology(&[], 0, 0));
+}
+
+#[test]
+fn checks_the_whole_database_and_declared_range() {
+    let unit = [key(1, false)];
+    let tautology = [key(1, false), key(1, true)];
+    let original: &[&[Literal]] = &[&unit, &tautology, &[]];
+    let retained: &[&[Literal]] = &[&unit, &[]];
+    let steps: &[NormalizationStep<&[usize]>] = &[
+        NormalizationStep::Retain { to_retained: &[0], to_original: &[0] },
+        NormalizationStep::Skip { first: 0, second: 1 },
+        NormalizationStep::Retain { to_retained: &[], to_original: &[] },
+    ];
+    assert!(check_normalization(2, 2, original, retained, steps));
+    assert!(!check_normalization(2, 1, original, retained, steps));
+    assert!(!check_normalization(2, 2, original, &[&unit], steps));
+    assert!(!check_normalization(2, 2, original, &[&unit, &[], &unit], steps));
+    assert!(!check_normalization(2, 2, original, retained, &steps[..2]));
+    assert!(!check_normalization(2, 2, &original[..2], &[&unit], steps));
+    assert!(!check_normalization(2, 2, original, &[&[], &unit], steps));
+    let drop_empty = [steps[0], steps[1], NormalizationStep::Skip { first: 0, second: 0 }];
+    assert!(!check_normalization(2, 2, original, &[&unit], &drop_empty));
+}
 
 fn check_literal(raw: i64, count: u64, index: u64, negative: bool) {
     let Some(literal) = decode_literal(raw, count) else {

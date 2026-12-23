@@ -6,6 +6,7 @@ from std.Logic use ∥∥₁_elim, ◌↔◌
 from std.Path use subst, ◌≡◌
 
 pub mod Model
+pub mod Normalization
 
 abbrev pub InRange : (count index : ℕ) → Type 0
 InRange count index = (0 < index) × (index ≤ count)

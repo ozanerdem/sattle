@@ -1,0 +1,99 @@
+use super::Literal;
+
+ghost { use Rattle.cnf.specs.Normalization as spec };
+ghost { from std.List use map };
+
+#[derive(Copy, Clone, Drop)]
+pub enum NormalizationStep<Positions> {
+    Retain { to_retained: Positions, to_original: Positions },
+    Skip { first: usize, second: usize },
+}
+
+#[total]
+fn included(input: &[Literal], output: &[Literal], mut positions: &[usize]) -> bool
+    ensures { result ≡ true → spec.Included (spec.raw_keys input.now) (spec.raw_keys output.now) }
+{
+    for &literal in input {
+        let Some((&position, tail)) = positions.split_first() else {
+            return false;
+        };
+        let Some(&selected) = output.get(position) else {
+            return false;
+        };
+        if selected.variable != literal.variable || selected.negative != literal.negative {
+            return false;
+        }
+        positions = tail;
+    }
+    true
+}
+
+#[total]
+pub(super) fn check_retained_clause(
+    original: &[Literal],
+    retained: &[Literal],
+    to_retained: &[usize],
+    to_original: &[usize],
+) -> bool
+    ensures { result ≡ true → spec.SameLiterals (spec.raw_keys original.now) (spec.raw_keys retained.now) }
+{
+    included(original, retained, to_retained) && included(retained, original, to_original)
+}
+
+#[total]
+pub(super) fn check_tautology(original: &[Literal], first: usize, second: usize) -> bool
+    ensures { result ≡ true → spec.Complementary (spec.raw_keys original.now) }
+{
+    let Some(&one) = original.get(first) else {
+        return false;
+    };
+    let Some(&other) = original.get(second) else {
+        return false;
+    };
+    one.variable == other.variable && other.negative == !one.negative
+}
+
+/// Check an ordered proposal for the entire decoded database. Each original
+/// clause has one step. A retained clause consumes the next output clause and
+/// supplies an index for each literal in each direction. A skipped clause
+/// supplies two positions with opposite signs of the same variable.
+#[total]
+pub fn check_normalization(
+    original_count: u64,
+    retained_count: u64,
+    original: &[&[Literal]],
+    mut retained: &[&[Literal]],
+    mut steps: &[NormalizationStep<&[usize]>],
+) -> bool
+    ensures range { result ≡ true → original_count ≡ retained_count }
+    ensures clauses {
+        result ≡ true → spec.Normalizes (map spec.clause_keys original.now) (map spec.clause_keys retained.now)
+    }
+{
+    if original_count != retained_count {
+        return false;
+    }
+    for &clause in original {
+        let Some((&step, remaining_steps)) = steps.split_first() else {
+            return false;
+        };
+        steps = remaining_steps;
+        match step {
+            NormalizationStep::Retain { to_retained, to_original } => {
+                let Some((&output, remaining_clauses)) = retained.split_first() else {
+                    return false;
+                };
+                if !check_retained_clause(clause, output, to_retained, to_original) {
+                    return false;
+                }
+                retained = remaining_clauses;
+            }
+            NormalizationStep::Skip { first, second } => {
+                if !check_tautology(clause, first, second) {
+                    return false;
+                }
+            }
+        }
+    }
+    retained.is_empty() && steps.is_empty()
+}
