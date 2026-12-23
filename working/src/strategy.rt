@@ -1,4 +1,4 @@
-use super::{Polarity, SearchError, Session, Status, View, Work};
+use super::{Polarity, PreprocessWork, SearchError, Session, Status, View, Work};
 
 /// The session operations available to a strategy.
 pub trait StrategySession {
@@ -10,6 +10,11 @@ pub trait StrategySession {
     ) -> Result<Work, SearchError>;
     fn restart(&mut self) -> Result<Work, SearchError>;
     fn stop(&mut self) -> Result<(), SearchError>;
+}
+
+/// Optional preprocessing for strategies that run a pass before search.
+pub trait PreprocessingSession: StrategySession {
+    fn preprocess(&mut self, attempts: u64) -> Result<PreprocessWork, SearchError>;
 }
 
 /// A policy's borrow of the loaded session. Only its checked operations
@@ -43,6 +48,12 @@ impl StrategySession for StrategyAccess<'_> {
 
     fn stop(&mut self) -> Result<(), SearchError> {
         self.session.stop()
+    }
+}
+
+impl PreprocessingSession for StrategyAccess<'_> {
+    fn preprocess(&mut self, attempts: u64) -> Result<PreprocessWork, SearchError> {
+        self.session.preprocess(attempts)
     }
 }
 

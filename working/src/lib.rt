@@ -8,10 +8,10 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 mod session;
-pub use session::{Polarity, SearchError, Session, Status, View, Work};
+pub use session::{Polarity, PreprocessWork, SearchError, Session, Status, View, Work};
 
 mod strategy;
-pub use strategy::{StrategyAccess, StrategySession, negative_first, positive_restart, run_default, run_strategy};
+pub use strategy::{PreprocessingSession, StrategyAccess, StrategySession, negative_first, positive_restart, run_default, run_strategy};
 
 /// Stable index in this database. Deductions append clauses.
 pub type ClauseId = usize;

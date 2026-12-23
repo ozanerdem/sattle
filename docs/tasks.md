@@ -110,7 +110,7 @@ G depends on the first release (#1). Its tasks inherit that prerequisite.
 | Task | Blocked by | Acceptance evidence |
 | --- | --- | --- |
 | G1 [#29](https://github.com/ozanerdem/sattle/issues/29) Justify shorter clauses by RUP | Inherited | Check equivalence by truth tables and replay additions independently. Test failed attempts, duplicates, units, root conflicts and budget exhaustion. |
-| G2 [#30](https://github.com/ozanerdem/sattle/issues/30) Expose `preprocess` | G1 | Compare the same search with and without a pass. Check early conclusions, rejection of repeated or late calls and both kinds of evidence. |
+| G2 [#30](https://github.com/ozanerdem/sattle/issues/30) Expose `preprocess` | G1 | [Session fixtures](tasks/issue-30/EVIDENCE.md) compare the same policy with and without a pass. They check early conclusions, rejected calls and both kinds of certificate against the original input. |
 
 ### H [#31](https://github.com/ozanerdem/sattle/issues/31) — Simplify between searches
 

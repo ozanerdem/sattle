@@ -59,18 +59,32 @@ pub fn positive_restart<S: Session>(s: &mut S, mut slice: u64) -> Result<(), S::
 // readme:end restart
 
 // readme:start passes
-pub struct Pass {
+pub struct PreprocessWork {
     pub attempts: u64,
     pub additions: u64,
 }
 
-pub trait SimplifyingSession: Session {
-    fn preprocess(&mut self, attempts: u64) -> Result<Pass, Self::Error>;
-    fn inprocess(&mut self, attempts: u64) -> Result<Pass, Self::Error>;
+pub trait PreprocessingSession: Session {
+    fn preprocess(&mut self, attempts: u64) -> Result<PreprocessWork, Self::Error>;
 }
 // readme:end passes
 
+// readme:start preprocess
+pub fn preprocess_then_search<S: PreprocessingSession>(
+    s: &mut S, attempts: u64, slice: u64,
+) -> Result<(), S::Error> {
+    if s.status() == Status::Searching {
+        s.preprocess(attempts)?;
+    }
+    negative_first(s, slice)
+}
+// readme:end preprocess
+
 // readme:start adaptive
+pub trait SimplifyingSession: PreprocessingSession {
+    fn inprocess(&mut self, attempts: u64) -> Result<PreprocessWork, Self::Error>;
+}
+
 pub fn adaptive<S: SimplifyingSession>(s: &mut S) -> Result<(), S::Error> {
     if s.status() != Status::Searching { return Ok(()); }
     let initial = s.preprocess(100)?;
@@ -195,16 +209,19 @@ impl Session for Script<'_> {
     }
 }
 
-impl SimplifyingSession for Script<'_> {
-    fn preprocess(&mut self, n: u64) -> Result<Pass, Call> {
+impl PreprocessingSession for Script<'_> {
+    fn preprocess(&mut self, n: u64) -> Result<PreprocessWork, Call> {
         if n == 0 || self.prepared || self.searched { return Err(Call::Pre(n)); }
         let additions = self.step(Call::Pre(n))?;
         self.prepared = true;
-        Ok(Pass { attempts: n, additions })
+        Ok(PreprocessWork { attempts: n, additions })
     }
-    fn inprocess(&mut self, n: u64) -> Result<Pass, Call> {
+}
+
+impl SimplifyingSession for Script<'_> {
+    fn inprocess(&mut self, n: u64) -> Result<PreprocessWork, Call> {
         if n == 0 || !self.searched || self.level != 0 { return Err(Call::In(n)); }
-        Ok(Pass { attempts: n, additions: self.step(Call::In(n))? })
+        Ok(PreprocessWork { attempts: n, additions: self.step(Call::In(n))? })
     }
 }
 
@@ -258,7 +275,13 @@ fn main() {
     adaptive(&mut empty).unwrap();
     assert_eq!(empty.status(), Unknown);
     let mut early = script(&[(Pre(100), Unsat, 0, 1)], 1);
-    adaptive(&mut early).unwrap();
+    preprocess_then_search(&mut early, 100, 1_000).unwrap();
+    assert!(early.steps.is_empty());
+    let preprocess_and_search = [(Pre(100), Searching, 0, 1), (search, Sat, 0, 0)];
+    let mut prepared = script(&preprocess_and_search, 2);
+    preprocess_then_search(&mut prepared, 100, 1_000).unwrap();
+    assert_eq!(prepared.status(), Sat);
+    assert!(prepared.steps.is_empty());
     assert_eq!(early.status(), Unsat);
     let mut last_restart = script(&steps, 3);
     adaptive(&mut last_restart).unwrap();

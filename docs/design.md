@@ -263,21 +263,25 @@ propagation and checks any model or refutation it reaches.
 | `Session::load_with_limit(original, request_limit)` | Decoded original formula | Settle root propagation, check any conclusion and set the host request limit. Use `None` for unlimited requests. At zero, an unfinished load ends with UNKNOWN. |
 | `status()`, `inspect()` | Any initialized session | Return status, level, assigned count, cumulative work and whether search is available. |
 | `value(variable)` | Any initialized session | Look up a variable from the original range. `Some(None)` means it is free and `None` means the index is outside that range. |
+| `preprocess(attempts)` | Searching session at root before any accepted search or preprocessing request, with a positive budget | Check up to that many shorter clauses, settle root implications and any conclusion, and return attempt and addition counts. |
 | `search(decisions, polarity, first)` | Searching session and positive decision limit | Continue from the current trail for at most that many new decisions. An optional signed first literal must be in range and unassigned. Each other decision uses the lowest free variable and the requested polarity. |
 | `restart()` | Searching session above level zero | Drop all positive levels. Keep root implications, their reasons and learned clauses in derivation order. Settle propagation and return the work for this request. |
 | `stop()` | Searching session at any level | Set `Status::Unknown` with zero additional work. Keep the engine state available for inspection. |
 | `model()`, `refutation()` | Any initialized session | Borrow a checked model for SAT or a replayed refutation for UNSAT. Each accessor returns `None` when that candidate is unavailable. |
 
 At level zero, `restart()` returns `RestartAtRoot` while the session
-is searching. After SAT, UNSAT, UNKNOWN or failure, search, restart and
-stop return `NotSearching`. Rejected requests leave the trail, watches,
+is searching. Preprocessing returns `ZeroPreprocessBudget` for a zero
+budget in an eligible session, and `PreprocessUnavailable` after a pass
+or accepted search. After SAT, UNSAT, UNKNOWN or failure, search,
+restart, preprocessing and stop return `NotSearching`. Rejected requests leave the trail, watches,
 learned clauses, candidate and counters intact. Inspection remains
 available after every outcome.
 
 Each successful search or restart returns its own counts of decisions,
 conflicts, learned clauses and fully processed trail entries. The session
-adds these counts to its cumulative totals, along with work spent on root
-propagation and conflict detection during load. The counters saturate at
+adds these counts to its cumulative totals, along with propagation and
+conflict counts from load and preprocessing. Preprocessing reports its
+clause additions separately from the clauses learned during search. The counters saturate at
 the maximum `u64` value.
 
 A decision limit controls branching only. Finish conflict analysis,
@@ -285,7 +289,7 @@ backtracking, assertion and any further propagation before returning.
 A total model checked against the original formula or a root refutation
 that passes replay takes precedence over budget exhaustion. These are
 internal candidates for the host to certify. If the engine or a check
-fails during search or restart, the call returns an error and the session reports
+fails during search, restart or preprocessing, the call returns an error and the session reports
 `Failed` with search disabled. A session that reaches the decision limit at
 propagation closure while still searching can resume from its current trail
 and learned clauses.
@@ -297,8 +301,8 @@ variable released by the restart. See the
 [restart and stop walkthrough](tasks/issue-17/WALKTHROUGH.md) for the
 tested request sequences and replayed refutation.
 
-The session counts each accepted search or restart against the host
-request limit. Reads, rejected requests and stopping consume no requests.
+The session counts each accepted search, restart or preprocessing pass
+against the host request limit. Reads, rejected requests and stopping consume no requests.
 The session settles each accepted request before applying the limit, so
 SAT, UNSAT and engine failure take precedence over UNKNOWN. A restart
 consumes a request even when it returns zero work. The remaining limit
@@ -323,13 +327,14 @@ unit propagation (RUP) against the clauses already in the database. For
 example, removing y from (¬x ∨ y) in the worked formula gives ¬x. The
 earlier RUP argument justifies adding ¬x before the first decision.
 
-The remaining strategy methods are proposed.
+The session exposes `preprocess(attempts)` to strategies through
+`PreprocessingSession`. An accepted pass or search closes the
+preprocessing window for the lifetime of the session. A strategy
+checks the status after the pass before choosing whether to search.
 
-- **G** adds `preprocess(attempts)`. Allow one optional call at root after
-  loading and before the first search.
-- **H** adds `inprocess(attempts)`. Allow repeated calls after search at
-  level zero with propagation complete. Above root, the strategy must
-  explicitly restart and check the resulting status before calling it.
+The proposed `inprocess(attempts)` request would allow repeated passes
+after search at level zero with propagation complete. Above root, the
+strategy would explicitly restart and check its status before calling it.
 
 The engine pass requires decision level zero, propagation closure, no
 conflict, and a positive budget. It skips candidates whose literals already
@@ -339,9 +344,8 @@ chooses watches using the current assignment, installs any implication or
 conflict, and propagates before the next check. It returns attempts,
 additions, and propagation work, stopping at a conflict or between attempts.
 If a later check exhausts its workspace, earlier additions and their
-propagation survive. The proposed session methods will require an
-unfinished session, update cumulative work and preserve the phase across
-restarts.
+propagation survive. The session counts that propagation and reports
+`Failed`, with inspection still available.
 
 Keep earlier clauses, stable identifiers, root reasons, learned clauses
 and proof order. The shorter clause makes the longer one redundant.
@@ -455,7 +459,7 @@ earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) fo
 | D. Drive bounded search | A3, C3 | The [strategy tests](tasks/issue-18/EVIDENCE.md) run both policies through the same session methods and cover restart, request exhaustion and the last allowed request. The [bounded search tests](tasks/issue-16/EVIDENCE.md) compare uninterrupted and sliced runs with identical decisions. |
 | E. Expose the solver CLI | D, standalone checker | The [executable tests](tasks/issue-20/EVIDENCE.md) exercise SAT, UNSAT, UNKNOWN and errors with both strategies. They evaluate models against the original clauses, replay refutations with DRAT-trim and check that checker failures leave stdout empty. The [README](../README.md#build-and-run-sattle) gives the invocation and exit codes. |
 | F. Exercise strategy interactions | D, standalone checker | The [two-variable matrix](tasks/issue-21/EVIDENCE.md) compares both strategies with truth tables on all 256 subsets of the eight unit and binary clauses and checks every certificate. The [seeded replay tests](tasks/issue-22/EVIDENCE.md) exercise invalid requests and terminal inspection, and preserve an injected mismatch while removing clauses and calls. |
-| G. Simplify before search | First release | [Engine fixtures](tasks/issue-29/EVIDENCE.md) replay each addition and compare the original and augmented formulas by truth table. The strategy request will compare runs with and without preprocessing. |
+| G. Simplify before search | First release | [Engine fixtures](tasks/issue-29/EVIDENCE.md) replay each addition and compare the original and augmented formulas by truth table. The [session fixtures](tasks/issue-30/EVIDENCE.md) compare runs of one policy with and without preprocessing and validate their conclusions against the original inputs. |
 | H. Simplify between searches | G | Compare fixed and adaptive schedules through the same session methods. Check restart safety and proof continuity. |
 
 For F, save the CNF and request trace for any mismatch. Check a stopped

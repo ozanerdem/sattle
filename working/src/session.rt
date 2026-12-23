@@ -1,4 +1,4 @@
-use super::{LearnError, Propagation, Propagator, RefutationError, TrailError, WorkingDatabase, signed_literal};
+use super::{LearnError, Propagation, Propagator, RefutationError, TrailError, VivifyError, WorkingDatabase, signed_literal};
 use dimacs::{Literal, OriginalFormula};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +33,13 @@ impl Work {
     }
 }
 
+/// Counts of candidate clauses checked and clauses added during preprocessing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PreprocessWork {
+    pub attempts: u64,
+    pub additions: u64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct View {
     pub status: Status,
@@ -47,6 +54,9 @@ pub enum SearchError {
     NotSearching,
     RestartAtRoot,
     ZeroDecisions,
+    ZeroPreprocessBudget,
+    PreprocessUnavailable,
+    Vivification(VivifyError),
     InvalidFirstLiteral,
     AssignedFirstLiteral,
     Decision(TrailError),
@@ -70,6 +80,7 @@ pub struct Session {
     outcome: Outcome,
     total: Work,
     requests_left: Option<u64>,
+    can_preprocess: bool,
     // Every variable below this bound is assigned. Removing levels resets it.
     first_free: u64,
 }
@@ -91,6 +102,7 @@ impl Session {
             outcome: Outcome::Searching,
             total: Work::default(),
             requests_left: request_limit,
+            can_preprocess: true,
             first_free: 1,
         };
         let mut work = Work::default();
@@ -146,6 +158,34 @@ impl Session {
         Some(self.engine.trail().assignment(variable).map(|entry| !entry.literal.negative))
     }
 
+    /// Try at most `attempts` shorter clauses once before the first accepted search.
+    /// Settle root implications and any conclusion before returning.
+    pub fn preprocess(&mut self, attempts: u64) -> Result<PreprocessWork, SearchError> {
+        if self.status() != Status::Searching {
+            return Err(SearchError::NotSearching);
+        }
+        if !self.can_preprocess {
+            return Err(SearchError::PreprocessUnavailable);
+        }
+        if attempts == 0 {
+            return Err(SearchError::ZeroPreprocessBudget);
+        }
+
+        self.can_preprocess = false;
+        let start = self.engine.trail().cursor();
+        let mut work = Work::default();
+        let result = match self.engine.vivify_root(attempts) {
+            Ok(pass) => self.settle(pass.propagation, &mut work)
+                .map(|()| PreprocessWork { attempts: pass.attempts, additions: pass.additions }),
+            Err(error) => {
+                // Workspace exhaustion can follow additions whose implications are already settled.
+                work.propagations = (self.engine.trail().cursor() - start) as u64;
+                Err(SearchError::Vivification(error))
+            }
+        };
+        self.finish_request(result, work)
+    }
+
     /// Run at most `decisions` new decisions. Propagate and resolve conflicts
     /// before comparing the next decision with the limit.
     pub fn search(
@@ -171,8 +211,9 @@ impl Session {
         };
 
         let mut work = Work::default();
+        self.can_preprocess = false;
         let result = self.search_validated(decisions, polarity, first, &mut work);
-        self.finish_request(result, work)
+        self.finish_request(result.map(|()| work), work)
     }
 
     /// Return a searching session above root to level zero and settle propagation.
@@ -194,7 +235,7 @@ impl Session {
         let mut work = Work::default();
         let propagation = self.engine.propagate();
         let result = self.settle(propagation, &mut work);
-        self.finish_request(result, work)
+        self.finish_request(result.map(|()| work), work)
     }
 
     /// End an unfinished session with Unknown and keep its state inspectable.
@@ -206,7 +247,7 @@ impl Session {
         Ok(())
     }
 
-    fn finish_request(&mut self, result: Result<(), SearchError>, work: Work) -> Result<Work, SearchError> {
+    fn finish_request<T>(&mut self, result: Result<T, SearchError>, work: Work) -> Result<T, SearchError> {
         self.total.add(work);
         if let Some(remaining) = &mut self.requests_left {
             *remaining -= 1;
@@ -215,7 +256,7 @@ impl Session {
             self.outcome = Outcome::Failed;
         }
         self.stop_if_exhausted();
-        result.map(|()| work)
+        result
     }
 
     fn stop_if_exhausted(&mut self) {

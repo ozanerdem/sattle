@@ -104,8 +104,8 @@ The working library implements both policies over
 [`StrategySession`](working/src/strategy.rt). The driver lends each
 policy a handle to those operations. The
 [standalone example](examples/strategies/src/main.rt) calls its scripted
-trait `Session` and uses script-specific errors. It also shows proposed
-simplification operations. After [bootstrapping Rattle](#build-and-run-sattle), run
+trait `Session` and uses script-specific errors. It illustrates
+preprocessing before search and a proposed inprocessing policy. After [bootstrapping Rattle](#build-and-run-sattle), run
 
 ```sh
 bazel run --jobs=1 //examples/strategies:strategies
@@ -126,7 +126,7 @@ level, the number assigned and whether search is available.
 declared range. The working session implements these observations,
 bounded search, restart and stop. Calling `stop()` while searching sets
 `Status::Unknown` with zero additional work. You can still inspect the
-session. It rejects further search, restart and stop requests.
+session. It rejects further search, restart, preprocessing and stop requests.
 
 <!-- readme:start session -->
 ```rust
@@ -211,25 +211,47 @@ earlier clauses imply each shorter clause before using it. A pass
 reports how many candidates it checked and how many clauses it added.
 See the [vivification walkthrough](docs/tasks/issue-29/WALKTHROUGH.md).
 
-The [planned strategy methods](docs/tasks.md#preprocessing-and-inprocessing)
-will let strategies request simplification before search (preprocessing)
-and between searches (inprocessing).
+Call `Session::preprocess` or import [`PreprocessingSession`](working/src/strategy.rt)
+to call it from a strategy. Use a positive budget and call it at most
+once, while the loaded session is still searching and before its first
+accepted search. The pass uses one host request and settles any
+implications before it returns. A restart preserves the added clauses
+and does not reopen preprocessing. The scripted example uses the same
+request shape with its own error type.
 
 <!-- readme:start passes -->
 ```rust
-pub struct Pass {
+pub struct PreprocessWork {
     pub attempts: u64,
     pub additions: u64,
 }
 
-pub trait SimplifyingSession: Session {
-    fn preprocess(&mut self, attempts: u64) -> Result<Pass, Self::Error>;
-    fn inprocess(&mut self, attempts: u64) -> Result<Pass, Self::Error>;
+pub trait PreprocessingSession: Session {
+    fn preprocess(&mut self, attempts: u64) -> Result<PreprocessWork, Self::Error>;
 }
 ```
 <!-- readme:end passes -->
 
-This example gives preprocessing 100 attempts. If it adds a clause,
+This policy preprocesses once and searches only if the formula remains
+unresolved. A pass can already supply a model or a refutation. See the
+[preprocessing walkthrough](docs/tasks/issue-30/WALKTHROUGH.md).
+
+<!-- readme:start preprocess -->
+```rust
+pub fn preprocess_then_search<S: PreprocessingSession>(
+    s: &mut S, attempts: u64, slice: u64,
+) -> Result<(), S::Error> {
+    if s.status() == Status::Searching {
+        s.preprocess(attempts)?;
+    }
+    negative_first(s, slice)
+}
+```
+<!-- readme:end preprocess -->
+
+The [planned inprocessing request](docs/tasks.md#preprocessing-and-inprocessing)
+would reuse the pass between searches. The scripted adaptive example
+gives preprocessing 100 attempts. If it adds a clause,
 the strategy tries up to 50 more candidates after a search with conflicts.
 It returns to level zero first. A pass that adds nothing disables further
 simplification. Each search allows up to 1,000 decisions. These limits
@@ -237,6 +259,10 @@ illustrate scheduling choices and have not been tuned.
 
 <!-- readme:start adaptive -->
 ```rust
+pub trait SimplifyingSession: PreprocessingSession {
+    fn inprocess(&mut self, attempts: u64) -> Result<PreprocessWork, Self::Error>;
+}
+
 pub fn adaptive<S: SimplifyingSession>(s: &mut S) -> Result<(), S::Error> {
     if s.status() != Status::Searching { return Ok(()); }
     let initial = s.preprocess(100)?;
@@ -391,8 +417,9 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 - **Implemented** — [Bounded clause vivification at root](docs/tasks/issue-29/WALKTHROUGH.md)
   in the working engine. The pass checks shorter clauses by reverse unit
   propagation and keeps accepted additions in proof order.
-- **Planned** — [A strategy request for preprocessing](https://github.com/ozanerdem/sattle/issues/30)
-  and [inprocessing](https://github.com/ozanerdem/sattle/issues/31).
+- **Implemented** — [A strategy request for preprocessing](docs/tasks/issue-30/WALKTHROUGH.md).
+  A strategy can try one bounded pass before search and inspect its settled result.
+- **Planned** — [Inprocessing between searches](https://github.com/ozanerdem/sattle/issues/31).
 - **Implemented** — A pinned Rattle toolchain and a
   [CLI for one DIMACS formula](docs/tasks/issue-19/WALKTHROUGH.md).
   SAT and UNSAT output include evidence accepted by the standalone checker.

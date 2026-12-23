@@ -5,10 +5,10 @@ use std::fs::File;
 use std::io::{self, Write};
 
 use dimacs::Literal;
-use working::{Propagator, WorkingDatabase};
+use working::{Propagator, Session, WorkingDatabase, run_default};
 
 fn run() -> Result<(), &'static str> {
-    let usage = "usage: proof_fixture FORMULA.cnf [1|vivify]";
+    let usage = "usage: proof_fixture FORMULA.cnf [1|preprocess|search]";
     let mut args = env::args_os().skip(1);
     let path = args.next().ok_or(usage)?;
     let mode = args.next();
@@ -18,25 +18,35 @@ fn run() -> Result<(), &'static str> {
 
     let mut file = File::open(path).map_err(|_| "could not open fixture")?;
     let original = dimacs::load(&mut file).map_err(|_| "could not read fixture")?;
-    let (mut engine, _) = Propagator::load(WorkingDatabase::from_original(&original));
-    match mode.as_ref().map(|argument| argument.as_os_str().as_encoded_bytes()) {
-        None => {}
-        Some(b"1") => {
-            engine.decide(Literal { variable: 1, negative: false }).map_err(|_| "decision failed")?;
-            engine.propagate();
-            engine.learn_from_conflict().map_err(|_| "learning failed")?;
-            engine.propagate();
-        }
-        Some(b"vivify") => {
-            engine.vivify_root(1).map_err(|_| "vivification failed")?;
-        }
-        Some(_) => return Err(usage),
-    }
-
-    let trace = engine.refute_root_conflict(&original).map_err(|_| "could not produce refutation")?;
-    let output_error = |_| "could not write refutation";
+    let mode = mode.as_ref().map(|argument| argument.as_os_str().as_encoded_bytes());
     let mut output = io::stdout().lock();
-    for clause in trace.as_slice() {
+    let output_error = |_| "could not write refutation";
+    let session;
+    let engine_trace;
+    let trace = if mode == Some(b"preprocess") || mode == Some(b"search") {
+        let mut loaded = Session::load(original).map_err(|_| "could not load session")?;
+        if mode == Some(b"preprocess") {
+            loaded.preprocess(1).map_err(|_| "preprocessing failed")?;
+        }
+        run_default(&mut loaded, 1).map_err(|_| "search failed")?;
+        session = loaded;
+        session.refutation().ok_or("could not produce refutation")?
+    } else {
+        let (mut engine, _) = Propagator::load(WorkingDatabase::from_original(&original));
+        match mode {
+            None => {}
+            Some(b"1") => {
+                engine.decide(Literal { variable: 1, negative: false }).map_err(|_| "decision failed")?;
+                engine.propagate();
+                engine.learn_from_conflict().map_err(|_| "learning failed")?;
+                engine.propagate();
+            }
+            Some(_) => return Err(usage),
+        }
+        engine_trace = engine.refute_root_conflict(&original).map_err(|_| "could not produce refutation")?;
+        engine_trace.as_slice()
+    };
+    for clause in trace {
         for literal in clause.as_slice() {
             let index = literal.index() as i64;
             let signed = if literal.is_negative() { -index } else { index };
