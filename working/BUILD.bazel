@@ -39,6 +39,7 @@ sh_test(
         "$(rootpath tests/fixtures/empty-clause.cnf)",
         "$(rootpath tests/fixtures/contradictory-units.cnf)",
         "$(rootpath tests/fixtures/four-binary.cnf)",
+        "$(rootpath tests/fixtures/vivification-conflict.cnf)",
     ],
     data = [
         ":proof_fixture",
@@ -46,6 +47,7 @@ sh_test(
         "tests/fixtures/empty-clause.cnf",
         "tests/fixtures/contradictory-units.cnf",
         "tests/fixtures/four-binary.cnf",
+        "tests/fixtures/vivification-conflict.cnf",
     ],
     tags = ["runs_program"],
 )

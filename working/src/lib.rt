@@ -11,7 +11,7 @@ pub use session::{Polarity, SearchError, Session, Status, View, Work};
 mod strategy;
 pub use strategy::{StrategyAccess, StrategySession, negative_first, positive_restart, run_default, run_strategy};
 
-/// Stable index in this database. Learning appends clauses.
+/// Stable index in this database. Deductions append clauses.
 pub type ClauseId = usize;
 
 pub struct WorkingDatabase {
@@ -80,6 +80,22 @@ pub enum LearnError {
 }
 
 #[derive(Debug, PartialEq, Eq)]
+pub enum VivifyError {
+    ZeroBudget,
+    AboveRoot,
+    PendingPropagation,
+    UnresolvedConflict,
+    WorkspaceExhausted,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Vivification {
+    pub attempts: u64,
+    pub additions: u64,
+    pub propagation: Propagation,
+}
+
+#[derive(Debug, PartialEq, Eq)]
 pub enum RefutationError {
     NoConflict,
     AboveRoot,
@@ -110,7 +126,7 @@ impl Propagator {
             conflict: None,
         };
         for id in 0..state.trail.database().clauses().len() {
-            state.attach_watches(id);
+            state.attach_watches(id, [0, 1]);
         }
 
         state.seed_units();
@@ -159,15 +175,78 @@ impl Propagator {
         let asserting = Literal { variable: clause[0].variable, negative: clause[0].negative };
         let id = self.trail.database.clauses.len();
         self.trail.database.clauses.push(clause);
-        self.attach_watches(id);
+        self.attach_watches(id, [0, 1]);
         self.trail.imply(asserting, id).unwrap();
         self.conflict = None;
         Ok(id)
     }
 
-    /// Replay the learned clauses and a final empty clause against the original
+    /// Shorten clauses at conflict-free root propagation closure. Visit the
+    /// source clauses and their literals in stored order, testing at most
+    /// `budget` candidates. Clauses already in the database cost no attempts.
+    /// Settle each addition before stopping. If a later RUP check exhausts its
+    /// workspace, earlier additions and their settled propagation survive.
+    pub fn vivify_root(&mut self, budget: u64) -> Result<Vivification, VivifyError> {
+        if budget == 0 {
+            return Err(VivifyError::ZeroBudget);
+        }
+        if !self.trail.level_starts().is_empty() {
+            return Err(VivifyError::AboveRoot);
+        }
+        if self.conflict.is_some() {
+            return Err(VivifyError::UnresolvedConflict);
+        }
+        if self.trail.next_pending().is_some() {
+            return Err(VivifyError::PendingPropagation);
+        }
+
+        let mut attempts = 0;
+        let mut additions = 0;
+        let mut watch_visits: usize = 0;
+        let start = self.trail.cursor();
+        let source_count = self.trail.database().clauses().len();
+        'sources: for id in 0..source_count {
+            let width = self.trail.database().clause(id).unwrap().len();
+            for removed in 0..width {
+                let database = self.trail.database();
+                let source = database.clause(id).unwrap();
+                let mut candidate = Vec::new();
+                candidate.try_reserve_exact(width - 1).map_err(|_| VivifyError::WorkspaceExhausted)?;
+                for (index, literal) in source.iter().enumerate() {
+                    if index != removed {
+                        candidate.push(Literal { variable: literal.variable, negative: literal.negative });
+                    }
+                }
+
+                // Working clauses have distinct literals and may store them in different orders.
+                if database.clauses().iter().any(|clause| {
+                    clause.len() == candidate.len() && clause.iter().all(|literal| candidate.contains(literal))
+                }) {
+                    continue;
+                }
+
+                attempts += 1;
+                if is_rup(database, candidate.as_slice()).map_err(|_| VivifyError::WorkspaceExhausted)? {
+                    self.add_root_clause(candidate);
+                    additions += 1;
+                    watch_visits = watch_visits.saturating_add(self.propagate().watch_visits);
+                }
+                if attempts == budget || self.conflict.is_some() {
+                    break 'sources;
+                }
+            }
+        }
+        let propagation = Propagation {
+            processed_literals: self.trail.cursor() - start,
+            watch_visits,
+            conflict: self.conflict,
+        };
+        Ok(Vivification { attempts, additions, propagation })
+    }
+
+    /// Replay the derived clauses and a final empty clause against the original
     /// formula used to load this engine. Requires a pending level-zero conflict.
-    /// Undo and backjump retain all learned clauses in derivation order.
+    /// Undo and backjump retain all derived clauses in derivation order.
     /// Success and errors leave the engine intact, so the call can be repeated.
     pub fn refute_root_conflict(
         &self,
@@ -185,8 +264,8 @@ impl Propagator {
 
         let exhausted = |_| RefutationError::WorkspaceExhausted;
         let formula = decode_clauses(original.clauses(), count, 0).map_err(exhausted)?;
-        let learned = &database.clauses()[self.initial_clause_count..];
-        let mut trace = decode_clauses(learned, count, 1).map_err(exhausted)?;
+        let additions = &database.clauses()[self.initial_clause_count..];
+        let mut trace = decode_clauses(additions, count, 1).map_err(exhausted)?;
         trace.push(Vec::new());
         let formula_views = collect_for_rup(formula.iter().map(|clause| clause.as_slice()))
             .map_err(exhausted)?;
@@ -218,12 +297,38 @@ impl Propagator {
         Propagation { processed_literals: self.trail.cursor() - start, watch_visits, conflict: self.conflict }
     }
 
-    fn attach_watches(&mut self, id: ClauseId) {
-        self.watch_positions.push([0, 1]);
+    fn add_root_clause(&mut self, clause: Vec<Literal>) {
+        // Assignments already propagated at root will not trigger new watches.
+        // Find the non-false literals before attaching the watches or enqueuing a unit.
+        let mut available = clause.iter().enumerate()
+            .filter(|(_, literal)| literal_value(&self.trail, literal) != Some(false))
+            .map(|(index, _)| index);
+        let first = available.next();
+        let second = available.next();
+        let positions = match first {
+            Some(index) => [index, second.unwrap_or(if index == 0 { 1 } else { 0 })],
+            None => [0, 1],
+        };
+        let unit = first.filter(|index| {
+            second.is_none() && literal_value(&self.trail, &clause[*index]).is_none()
+        }).map(|index| Literal { variable: clause[index].variable, negative: clause[index].negative });
+
+        let id = self.trail.database().clauses().len();
+        self.trail.database.clauses.push(clause);
+        self.attach_watches(id, positions);
+        if let Some(literal) = unit {
+            self.trail.imply(literal, id).unwrap();
+        } else if first.is_none() {
+            self.conflict = Some(id);
+        }
+    }
+
+    fn attach_watches(&mut self, id: ClauseId, positions: [usize; 2]) {
+        self.watch_positions.push(positions);
         let clause = self.trail.database().clause(id).unwrap();
         if clause.len() >= 2 {
-            for slot in 0..2 {
-                self.watch_lists.entry(signed_literal(&clause[slot])).or_default()
+            for (slot, position) in positions.iter().enumerate() {
+                self.watch_lists.entry(signed_literal(&clause[*position])).or_default()
                     .push(Watch { clause: id, slot });
             }
         }
@@ -306,17 +411,18 @@ impl Propagator {
 }
 
 fn check_learned_clause(database: &WorkingDatabase, clause: &[Literal]) -> Result<(), LearnError> {
-    let count = database.variable_count();
-    let exhausted = |_| LearnError::WorkspaceExhausted;
-    let earlier = decode_clauses(database.clauses(), count, 0).map_err(exhausted)?;
-    let earlier_views = collect_for_rup(earlier.iter().map(|clause| clause.as_slice()))
-        .map_err(exhausted)?;
-    let candidate = decode_clause(clause, count).map_err(exhausted)?;
-    match rup::check_clause(count, earlier_views.as_slice(), candidate.as_slice()) {
-        Ok(true) => Ok(()),
-        Ok(false) => Err(LearnError::RejectedClause),
-        Err(_) => Err(LearnError::WorkspaceExhausted),
+    match is_rup(database, clause).map_err(|_| LearnError::WorkspaceExhausted)? {
+        true => Ok(()),
+        false => Err(LearnError::RejectedClause),
     }
+}
+
+fn is_rup(database: &WorkingDatabase, clause: &[Literal]) -> Result<bool, rup::WorkspaceExhausted> {
+    let count = database.variable_count();
+    let earlier = decode_clauses(database.clauses(), count, 0)?;
+    let earlier_views = collect_for_rup(earlier.iter().map(|clause| clause.as_slice()))?;
+    let candidate = decode_clause(clause, count)?;
+    rup::check_clause(count, earlier_views.as_slice(), candidate.as_slice())
 }
 
 fn decode_clauses(
