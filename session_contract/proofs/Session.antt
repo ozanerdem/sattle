@@ -1,0 +1,214 @@
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌+◌
+use Rattle.cnf.specs as cnf
+from std.Bool use Bool
+from std.List use List, Mem, Sublist, [], ◌∷◌, ◌++◌
+from std.Logic use ◌↔◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+abbrev pub Clauses : ℕ → Type 0
+Clauses count = List (cnf.Clause count)
+
+abbrev pub formula : {count : ℕ} → Clauses count → cnf.Formula
+formula {count} clauses = record { variable_count = count; clauses = clauses }
+
+pub record Entry (count : ℕ) : Type 0 where
+  pub literal : cnf.Literal count
+  pub reason : Option ℕ
+
+pub record Engine (count : ℕ) : Type 0 where
+  pub normalized : Clauses count
+  pub history : Clauses count
+  pub root : List (Entry count)
+  pub levels : List (List (Entry count))
+  pub cursor : ℕ
+  pub pending : ℕ
+  pub conflict : Option ℕ
+
+abbrev pub Closed : {count : ℕ} → Engine count → Type 0
+Closed engine = (engine.pending ≡ 0) × (engine.conflict ≡ none)
+
+pub record Checks (original : cnf.Formula) : Type 1 where
+  -- This obligation includes trail, reasons, watches and cursor consistency.
+  pub engine_ok : Engine original.variable_count → Type 0
+  pub rup : Clauses original.variable_count → cnf.Clause original.variable_count → Type 0
+  pub rup_sound : (prior : Clauses original.variable_count) (clause : cnf.Clause original.variable_count) →
+    rup prior clause → cnf.EntailsClause (formula prior) clause
+  pub refutation : Clauses original.variable_count → Type 0
+  pub refutation_sound : (trace : Clauses original.variable_count) → refutation trace →
+    (model : cnf.Assignment original.variable_count) → ¬ cnf.SatisfiesFormula original model
+
+pub data Phase : Type 0 where
+  before_search : Phase
+  preprocessed : Phase
+  after_search : Phase
+
+pub data Budget : Type 0 where
+  unlimited : Budget
+  limited : ℕ → Budget
+
+pub data Available : Budget → Type 0 where
+  unbounded : Available unlimited
+  positive : (remaining : ℕ) → Available (limited (remaining + 1))
+
+pub data Spend : Budget → Budget → Type 0 where
+  unrestricted : Spend unlimited unlimited
+  one_request : (remaining : ℕ) → Spend (limited (remaining + 1)) (limited remaining)
+
+pub data Outcome (count : ℕ) : Type 0 where
+  searching : Outcome count
+  sat : cnf.Assignment count → Outcome count
+  unsat : Clauses count → Outcome count
+  unknown : Outcome count
+  failed : Outcome count
+
+pub record Work : Type 0 where
+  pub decisions : ℕ
+  pub propagations : ℕ
+  pub conflicts : ℕ
+  pub learned : ℕ
+
+pub record State (count : ℕ) : Type 0 where
+  pub engine : Engine count
+  pub phase : Phase
+  pub budget : Budget
+  pub outcome : Outcome count
+  pub work : Work
+
+pub data Read : Type 0 where
+  status : Read
+  inspect : Read
+  value : ℕ → Read
+  model : Read
+  refutation : Read
+
+pub data First (count : ℕ) : Type 0 where
+  automatic : First count
+  override : cnf.Literal count → First count
+  malformed : First count
+
+pub data Request (count : ℕ) : Type 0 where
+  search : ℕ → Bool → First count → Request count
+  restart : Request count
+  preprocess : ℕ → Request count
+  inprocess : ℕ → Request count
+  stop : Request count
+
+abbrev pub Unassigned : {count : ℕ} → Engine count → First count → Type 0
+Unassigned engine automatic = Unit
+Unassigned engine malformed = ⊥
+Unassigned engine (override first) =
+  ((entry : Entry _) → Mem entry engine.root → ¬ (entry.literal.variable.index ≡ first.variable.index)) ×
+  ((level : List (Entry _)) (entry : Entry _) → Mem level engine.levels → Mem entry level →
+    ¬ (entry.literal.variable.index ≡ first.variable.index))
+
+abbrev pub Guard : {count : ℕ} → State count → Request count → Type 0
+Guard state (search limit _ first) = (0 < limit) × Unassigned state.engine first
+Guard state restart = ¬ (state.engine.levels ≡ [])
+Guard state (preprocess attempts) =
+  (state.phase ≡ before_search) × (state.engine.levels ≡ []) × Closed state.engine × (0 < attempts)
+Guard state (inprocess attempts) =
+  (state.phase ≡ after_search) × (state.engine.levels ≡ []) × Closed state.engine × (0 < attempts)
+Guard state stop = Unit
+
+abbrev pub Allowed : {count : ℕ} → State count → Request count → Type 0
+Allowed state request =
+  (state.outcome ≡ searching) × Guard state request
+
+pub data AdditionKind : Type 0 where
+  learning : AdditionKind
+  vivification : AdditionKind
+
+abbrev pub Justifies : {original : cnf.Formula} → Checks original → AdditionKind →
+  Clauses original.variable_count → cnf.Clause original.variable_count → Type 0
+Justifies checks learning prior clause = cnf.EntailsClause (formula prior) clause
+Justifies {original} checks vivification prior clause =
+  (source : cnf.Clause original.variable_count) ×
+  Mem source prior × Sublist clause source ×
+  ((removed : cnf.Literal original.variable_count) × Mem removed source × ¬ Mem removed clause) ×
+  checks.rup prior clause
+
+pub data Extends {original : cnf.Formula} (checks : Checks original) (kind : AdditionKind)
+  (normalized : Clauses original.variable_count) :
+  Clauses original.variable_count → Clauses original.variable_count → Type 0 where
+  same : {history : Clauses original.variable_count} → Extends checks kind normalized history history
+  add : {before prior : Clauses original.variable_count} {clause : cnf.Clause original.variable_count} →
+    Extends checks kind normalized before prior →
+    Justifies checks kind (normalized ++ prior) clause →
+    Extends checks kind normalized before (prior ++ [ clause ])
+
+abbrev pub additions_count : {original : cnf.Formula} {checks : Checks original} {kind : AdditionKind}
+  {base before after : Clauses original.variable_count} → Extends checks kind base before after → ℕ
+additions_count same = 0
+additions_count (add earlier _) = additions_count earlier + 1
+
+pub record Advances {original : cnf.Formula} (checks : Checks original) (kind : AdditionKind)
+  (before after : Engine original.variable_count) : Type 0 where
+  pub same_base : before.normalized ≡ after.normalized
+  pub additions : Extends checks kind before.normalized before.history after.history
+  pub engine_ok : checks.engine_ok after
+
+abbrev pub RootPreserved : {count : ℕ} → Engine count → Engine count → Type 0
+RootPreserved before after =
+  (extra : List (Entry _)) × (after.root ≡ before.root ++ extra)
+
+pub data Finishes {original : cnf.Formula} (checks : Checks original)
+  (engine : Engine original.variable_count) (budget : Budget) : Outcome original.variable_count → Type 0 where
+  paused : Closed engine → Available budget → Finishes checks engine budget searching
+  exhausted : Closed engine → budget ≡ limited 0 → Finishes checks engine budget unknown
+  checked_model : (model : cnf.Assignment original.variable_count) →
+    Closed engine → cnf.SatisfiesFormula original model → Finishes checks engine budget (sat model)
+  checked_refutation : (conflict : ℕ) → engine.conflict ≡ some conflict → engine.levels ≡ [] →
+    checks.refutation (engine.history ++ [ [] ]) →
+    Finishes checks engine budget (unsat (engine.history ++ [ [] ]))
+  engine_failure : Finishes checks engine budget failed
+
+abbrev pub next_state : {count : ℕ} → Engine count → Phase → Budget → Outcome count → Work → State count
+next_state engine phase budget outcome work =
+  record { engine = engine; phase = phase; budget = budget; outcome = outcome; work = work }
+
+-- Accepted engine requests spend the host limit. Simplification also has
+-- an attempt budget. Work fields omit the representation of saturation.
+pub data Step {original : cnf.Formula} (checks : Checks original) (before : State original.variable_count) :
+  State original.variable_count → Type 0 where
+  read : Read → Step checks before before
+  rejected : (request : Request original.variable_count) → ¬ Allowed before request → Step checks before before
+  stopped : Allowed before stop →
+    Step checks before (next_state before.engine before.phase before.budget unknown before.work)
+  searched : {after : Engine original.variable_count} {budget : Budget}
+    {outcome : Outcome original.variable_count} {work : Work} →
+    (limit : ℕ) (negative : Bool) (first : First original.variable_count) →
+    Allowed before (search limit negative first) →
+    Spend before.budget budget → Advances checks learning before.engine after →
+    Finishes checks after budget outcome →
+    Step checks before (next_state after after_search budget outcome work)
+  restarted : {after : Engine original.variable_count} {budget : Budget}
+    {outcome : Outcome original.variable_count} {work : Work} →
+    Allowed before restart → Spend before.budget budget →
+    RootPreserved before.engine after → after.levels ≡ [] →
+    Advances checks learning before.engine after → Finishes checks after budget outcome →
+    Step checks before (next_state after before.phase budget outcome work)
+  simplified_before_search : {after : Engine original.variable_count} {budget : Budget}
+    {outcome : Outcome original.variable_count} {work : Work} → (limit used : ℕ) →
+    Allowed before (preprocess limit) → used ≤ limit →
+    Spend before.budget budget → (change : Advances checks vivification before.engine after) → additions_count change.additions ≤ used →
+    RootPreserved before.engine after → after.levels ≡ [] →
+    Finishes checks after budget outcome →
+    Step checks before (next_state after preprocessed budget outcome work)
+  simplified_after_search : {after : Engine original.variable_count} {budget : Budget}
+    {outcome : Outcome original.variable_count} {work : Work} → (limit used : ℕ) →
+    Allowed before (inprocess limit) → used ≤ limit →
+    Spend before.budget budget → (change : Advances checks vivification before.engine after) → additions_count change.additions ≤ used →
+    RootPreserved before.engine after → after.levels ≡ [] →
+    Finishes checks after budget outcome →
+    Step checks before (next_state after after_search budget outcome work)
+
+pub record Loaded {original : cnf.Formula} (checks : Checks original)
+  (initial : State original.variable_count) : Type 0 where
+  pub normalized_models : (model : cnf.Assignment original.variable_count) →
+    cnf.SatisfiesFormula original model ↔ cnf.SatisfiesFormula (formula initial.engine.normalized) model
+  pub engine_ok : checks.engine_ok initial.engine
+  pub empty_history : initial.engine.history ≡ []
+  pub at_root : initial.engine.levels ≡ []
+  pub phase : initial.phase ≡ before_search
+  pub finished : Finishes checks initial.engine initial.budget initial.outcome

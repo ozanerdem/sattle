@@ -1,0 +1,153 @@
+use Rattle.cnf.specs as cnf
+from Rattle.session_contract.crate.proofs.Session use
+  Advances, AdditionKind, Available, Budget, Checks, Clauses, Closed, Engine, Extends, Finishes,
+  Justifies, Loaded, Outcome, State, Step, formula, next_state,
+  learning, vivification, same, add,
+  searching, sat, unsat, unknown, failed,
+  paused, exhausted, checked_model, checked_refutation, engine_failure,
+  read, rejected, stopped, searched, restarted,
+  simplified_before_search, simplified_after_search
+from std.List use [], ◌∷◌, ◌++◌, append_assoc, append-nil,
+  Mem, eq-or-mem_of_mem-cons, mem-append, mem-append_left, not-mem-nil
+from std.Logic use ∥∥₁_prop, ◌↔◌
+use std.Logic.Or
+from std.Path use subst, sym, ◌≡◌
+
+abbrev pub Models : (original : cnf.Formula) → Engine original.variable_count → Type 0
+Models original engine = (model : cnf.Assignment original.variable_count) →
+  cnf.SatisfiesFormula original model ↔
+  cnf.SatisfiesFormula (formula (engine.normalized ++ engine.history)) model
+
+abbrev pub Answer : (original : cnf.Formula) → Outcome original.variable_count → Type 0
+Answer original searching = Unit
+Answer original (sat model) = cnf.SatisfiesFormula original model
+Answer original (unsat _) =
+  (model : cnf.Assignment original.variable_count) → ¬ cnf.SatisfiesFormula original model
+Answer original unknown = Unit
+Answer original failed = Unit
+
+abbrev pub Boundary : {original : cnf.Formula} →
+  Engine original.variable_count → Budget → Outcome original.variable_count → Type 0
+Boundary engine budget searching = Closed engine × Available budget
+Boundary _ _ (sat _) = Unit
+Boundary _ _ (unsat _) = Unit
+Boundary _ _ unknown = Unit
+Boundary _ _ failed = Unit
+
+pub record Invariant {original : cnf.Formula} (checks : Checks original)
+  (state : State original.variable_count) : Type 0 where
+  pub models : Models original state.engine
+  pub engine_ok : checks.engine_ok state.engine
+  pub boundary : Boundary {original = original} state.engine state.budget state.outcome
+  pub answer : Answer original state.outcome
+
+justification : {original : cnf.Formula} (checks : Checks original) (kind : AdditionKind)
+  {prior : Clauses original.variable_count} {clause : cnf.Clause original.variable_count} →
+  Justifies checks kind prior clause →
+  cnf.EntailsClause (formula prior) clause
+justification checks learning justified = justified
+justification checks vivification justified = checks.rup_sound _ _ justified.4
+
+-- An extension admits each new clause using the database immediately before it.
+-- Old clauses are a prefix, so any model of the extended database also satisfies
+-- the preceding database.
+extension_models : {original : cnf.Formula} {checks : Checks original} {kind : AdditionKind}
+  {normalized before after : Clauses original.variable_count} →
+  Extends checks kind normalized before after → (model : cnf.Assignment original.variable_count) →
+  cnf.SatisfiesFormula (formula (normalized ++ before)) model ↔
+  cnf.SatisfiesFormula (formula (normalized ++ after)) model
+extension_models same model = (λ holds. holds, λ holds. holds)
+extension_models {checks = checks} {kind} {normalized} (add {prior = prior} {clause} earlier justified) model =
+  let equivalence = extension_models earlier model in
+  let grouped = append_assoc normalized prior [ clause ] in
+  (λ holds item member.
+    let previous = equivalence.0 holds in
+    let holds_new = justification checks kind justified model previous in
+    let split = mem-append.0 (subst (Mem item) (sym grouped) member) in
+    Or.elim ∥∥₁_prop split (previous item) λ single.
+      Or.elim ∥∥₁_prop (eq-or-mem_of_mem-cons single)
+        (λ equal. subst (cnf.SatisfiesClause model) (sym equal) holds_new)
+        (λ absent. absurd (not-mem-nil absent)),
+  λ holds. equivalence.1 (λ item member. holds item
+    (subst (Mem item) grouped (mem-append_left [ clause ] member))))
+
+finished_answer : {original : cnf.Formula} {checks : Checks original} {engine : _} {budget : _} {outcome : _} →
+  Finishes checks engine budget outcome → Answer original outcome
+finished_answer (paused _ _) = tt
+finished_answer (exhausted _ _) = tt
+finished_answer (checked_model _ _ valid) = valid
+finished_answer {checks = checks} (checked_refutation _ _ _ valid) = checks.refutation_sound _ valid
+finished_answer engine_failure = tt
+
+finished_boundary : {original : cnf.Formula} {checks : Checks original}
+  {engine : _} {budget : _} {outcome : _} →
+  Finishes checks engine budget outcome → Boundary {original = original} engine budget outcome
+finished_boundary (paused closed available) = (closed, available)
+finished_boundary (exhausted _ _) = tt
+finished_boundary (checked_model _ _ _) = tt
+finished_boundary (checked_refutation _ _ _ _) = tt
+finished_boundary engine_failure = tt
+
+after_advance : {original : cnf.Formula} {checks : Checks original}
+  {kind : AdditionKind} {before after : _} {phase : _} {budget : _} {outcome : _} {work : _} →
+  Advances checks kind before after → Finishes checks after budget outcome → Models original before →
+  Invariant checks (next_state after phase budget outcome work)
+after_advance {original} {before = before} {after} advance settled prior =
+  record {
+    models = λ model.
+      let old = prior model in
+      let new = extension_models advance.additions model in
+      let same_base = subst (λ clauses.
+        cnf.SatisfiesFormula (formula (clauses ++ after.history)) model) advance.same_base in
+      (λ holds. same_base (new.0 (old.0 holds)),
+       λ holds. old.1 (new.1 (subst (λ clauses.
+         cnf.SatisfiesFormula (formula (clauses ++ after.history)) model) (sym advance.same_base) holds)));
+    engine_ok = advance.engine_ok;
+    boundary = finished_boundary settled;
+    answer = finished_answer settled;
+  }
+
+step_invariant : {original : cnf.Formula} {checks : Checks original} {before after : State original.variable_count} →
+  Step checks before after → Invariant checks before → Invariant checks after
+step_invariant (read _) previous = previous
+step_invariant (rejected _ _) previous = previous
+step_invariant (stopped _) previous =
+  record { models = previous.models; engine_ok = previous.engine_ok; boundary = tt; answer = tt }
+step_invariant (searched _ _ _ _ _ advance settled) previous =
+  after_advance advance settled previous.models
+step_invariant (restarted _ _ _ _ advance settled) previous =
+  after_advance advance settled previous.models
+step_invariant (simplified_before_search _ _ _ _ _ advance _ _ _ settled) previous =
+  after_advance advance settled previous.models
+step_invariant (simplified_after_search _ _ _ _ _ advance _ _ _ settled) previous =
+  after_advance advance settled previous.models
+
+load_invariant : {original : cnf.Formula} {checks : Checks original} {initial : State original.variable_count} →
+  Loaded checks initial → Invariant checks initial
+load_invariant {original} {initial = initial} loaded = record {
+  models = λ model.
+    let base = loaded.normalized_models model in
+    let empty = subst (λ history. initial.engine.normalized ++ history ≡ initial.engine.normalized)
+      (sym loaded.empty_history) (append-nil initial.engine.normalized) in
+    (λ holds. subst (λ clauses. cnf.SatisfiesFormula (formula clauses) model) (sym empty) (base.0 holds),
+     λ holds. base.1 (subst (λ clauses. cnf.SatisfiesFormula (formula clauses) model) empty holds));
+  engine_ok = loaded.engine_ok;
+  boundary = finished_boundary loaded.finished;
+  answer = finished_answer loaded.finished;
+}
+
+pub data Trace {original : cnf.Formula} (checks : Checks original) (initial : State original.variable_count) :
+  State original.variable_count → Type 0 where
+  start : Trace checks initial initial
+  next : {before after : State original.variable_count} →
+    Trace checks initial before → Step checks before after → Trace checks initial after
+
+pub trace_invariant : {original : cnf.Formula} {checks : Checks original} {initial current : State original.variable_count} →
+  Loaded checks initial → Trace checks initial current → Invariant checks current
+trace_invariant loaded start = load_invariant loaded
+trace_invariant loaded (next prefix step) = step_invariant step (trace_invariant loaded prefix)
+
+pub completed_answer : {original : cnf.Formula} {checks : Checks original}
+  {initial current : State original.variable_count} →
+  Loaded checks initial → Trace checks initial current → Answer original current.outcome
+completed_answer loaded trace = (trace_invariant loaded trace).answer

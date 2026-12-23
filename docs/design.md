@@ -201,13 +201,19 @@ callers and do not perform these checks. Keep validated operations private
 and consume them before their supporting state can change. Public status
 is an observation. Only the checker can authorize a certified answer.
 
-Prove rejection leaves the entire session unchanged and acceptance
-preserves its invariants. Return control only when propagation has finished and no conflict remains, or when the session ends. Induction
-over finite request sequences then gives the target theorem for every
-policy using this interface. Every published SAT model satisfies F and
-every published UNSAT result implies F has no model. UNKNOWN makes no
-claim. This abstract argument still requires a proof that the concrete
-engine implements each transition. A policy can still restart forever or never return control.
+The [abstract session theorem](tasks/issue-27/WALKTHROUGH.md) uses
+induction over finite request sequences. It starts with the model
+equivalence established by normalization and requires each addition
+to follow from the preceding database. Rejection preserves the
+entire state. A live return requires propagation closure and no
+pending conflict. A SAT result exposes a total model of the original
+decoded formula. A UNSAT result requires a checked refutation of the
+same formula. UNKNOWN and failure make no claim about satisfiability.
+
+A policy can choose each request from earlier observations. It can
+also restart indefinitely or keep computing between calls. The
+[proof boundary](tasks/issue-27/EVIDENCE.md) lists the obligations
+that remain for the concrete engine and host.
 
 ## Writing strategies in Rattle
 
@@ -275,7 +281,8 @@ budget in an eligible session, and `PreprocessUnavailable` after a pass
 or accepted search. After SAT, UNSAT, UNKNOWN or failure, search,
 restart, preprocessing and stop return `NotSearching`. Rejected requests leave the trail, watches,
 learned clauses, candidate and counters intact. Inspection remains
-available after every outcome.
+available after every outcome. The [abstract rules](../session_contract/proofs/Session.antt)
+require the same state at return for a rejected request.
 
 Each successful search or restart returns its own counts of decisions,
 conflicts, learned clauses and fully processed trail entries. The session
@@ -345,7 +352,9 @@ conflict, and propagates before the next check. It returns attempts,
 additions, and propagation work, stopping at a conflict or between attempts.
 If a later check exhausts its workspace, earlier additions and their
 propagation survive. The session counts that propagation and reports
-`Failed`, with inspection still available.
+`Failed`, with inspection still available. The
+[abstract rules](tasks/issue-27/WALKTHROUGH.md#what-a-legal-request-can-change)
+capture the phase and request budget for both passes.
 
 Keep earlier clauses, stable identifiers, root reasons, learned clauses
 and proof order. The shorter clause makes the longer one redundant.
