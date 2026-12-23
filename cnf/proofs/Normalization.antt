@@ -1,0 +1,124 @@
+from Prim.Native.Nat use ℕ, zero, suc
+from Rattle.cnf.specs use Assignment, Clause, Equivalent, InRange, Literal, SatisfiesClause, Variable
+from Rattle.cnf.specs.Normalization use Included, Key, Normalizes, OppositeAt, done, keep, keys,
+  literal-key, skip
+from Rattle.core.specs.Sequences.Slice use HasAt
+from native.Bridge use le_prop
+from std.Bool use Bool, false, not, not-not, true
+from std.HLevel use is_prop→PathP, ×_prop
+from std.List use List, Mem, Mem-prop, mem-cons, mem-cons_of_mem, mem-cons_self, mem-map,
+  not-mem-nil, [], ◌∷◌
+from std.Logic use inl, inr, ∥∥₁_elim, ∥∥₁_prop, ◌↔◌, ◌⊎◌
+use std.Logic.Or as Or
+from std.Option use none-ne-some, some-injective
+from std.Path use ap, refl, subst, subst_refl, sym, ◌≡◌, ◌∙◌
+
+pub indexed-member : {clause : List Key} {index : ℕ} {literal : Key} →
+  HasAt clause index literal → Mem literal clause
+indexed-member {clause = []} found = absurd (none-ne-some _ found)
+indexed-member {clause = head ∷ tail} {index = zero} found =
+  subst (λ key. Mem key (head ∷ tail)) (some-injective _ _ found) mem-cons_self
+indexed-member {clause = head ∷ tail} {index = suc prior} found =
+  mem-cons_of_mem head (indexed-member {clause = tail} {index = prior} found)
+
+pub opposite-at : {clause : List Key} {first second : ℕ} {one other : Key} →
+  HasAt clause first one → HasAt clause second other →
+  one.0 ≡ other.0 → other.1 ≡ not one.1 → OppositeAt clause first second
+opposite-at {clause} {second = second} {one = one} present opposite index sign =
+  (one.0, one.1, present, subst (HasAt clause second) (λ i. (sym index i, sign i)) opposite)
+
+pub included-nil : {target : List Key} → Included [] target
+included-nil _ member = absurd (not-mem-nil member)
+
+pub included-cons : {head : Key} {tail target : List Key} →
+  Mem head target → Included tail target → Included (head ∷ tail) target
+included-cons {target = target} head tail literal member =
+  Or.elim Mem-prop (mem-cons.0 member)
+    (λ equal. subst (λ key. Mem key target) (sym equal) head)
+    (tail literal)
+
+same-variable : {count : ℕ} (left right : Variable count) →
+  left.index ≡ right.index → left ≡ right
+same-variable {count} left right indices = λ i. record {
+  index = indices i;
+  in_range = is_prop→PathP (λ j. InRange count (indices j))
+    (λ _. ×_prop le_prop le_prop) left.in_range right.in_range i;
+}
+
+literal-with-key : {count : ℕ} {clause : Clause count} {key : Key} →
+  Mem key (keys clause) → ∥ ((literal : Literal count) × Mem literal clause ×
+    (literal-key literal ≡ key)) ∥₁
+literal-with-key {clause = clause} = (mem-map {f = literal-key} {l = clause}).0
+
+satisfies-included : {count : ℕ} {original retained : Clause count} →
+  Included (keys original) (keys retained) → (assignment : Assignment count) →
+  SatisfiesClause assignment original → SatisfiesClause assignment retained
+satisfies-included {original = original} {retained = retained} included assignment holds =
+  ∥∥₁_elim holds ∥∥₁_prop λ source.
+    let key = literal-key source.0 in
+    let present : Mem key (keys original) =
+      (mem-map {f = literal-key} {l = original}).1 ∣ (source.0, source.1, refl) ∣₁ in
+    ∥∥₁_elim (literal-with-key {clause = retained} (included key present)) ∥∥₁_prop λ target.
+      let same_index = ap (λ k. k.0) target.2 in
+      let same_sign = ap (λ k. k.1) target.2 in
+      let same_value = ap assignment (same-variable target.0.variable source.0.variable same_index) in
+      ∣ (target.0, target.1, same_value ∙ source.2 ∙ sym (ap not same_sign)) ∣₁
+
+boolean-cases : (value sign : Bool) → (value ≡ not sign) ⊎ (value ≡ sign)
+boolean-cases false false = inr refl
+boolean-cases false true = inl refl
+boolean-cases true false = inl refl
+boolean-cases true true = inr refl
+
+tautology-holds : {count : ℕ} {clause : Clause count} {first second : ℕ} →
+  OppositeAt (keys clause) first second → (assignment : Assignment count) →
+  SatisfiesClause assignment clause
+tautology-holds {clause = clause} opposite assignment =
+  ∥∥₁_elim (literal-with-key {clause = clause} (indexed-member opposite.2)) ∥∥₁_prop λ left.
+    ∥∥₁_elim (literal-with-key {clause = clause} (indexed-member opposite.3)) ∥∥₁_prop λ right.
+      let indices = ap (λ k. k.0) right.2 ∙ sym (ap (λ k. k.0) left.2) in
+      let left_sign = ap (λ k. k.1) left.2 in
+      let right_sign = ap (λ k. k.1) right.2 in
+      let same_value = ap assignment (same-variable right.0.variable left.0.variable indices) in
+      elim (boolean-cases (assignment left.0.variable) opposite.1) [
+        inl satisfies_left ↦ ∣ (left.0, left.1, satisfies_left ∙ sym (ap not left_sign)) ∣₁
+        | inr satisfies_right ↦ ∣ (right.0, right.1, same_value ∙ satisfies_right ∙
+            sym (ap not right_sign ∙ not-not opposite.1)) ∣₁
+      ]
+
+abbrev AllClauses : {count : ℕ} → Assignment count → List (Clause count) → Type 0
+AllClauses assignment clauses =
+  (clause : Clause _) → Mem clause clauses → SatisfiesClause assignment clause
+
+all-cons : {count : ℕ} {assignment : Assignment count}
+  {head : Clause count} {tail : List (Clause count)} →
+  SatisfiesClause assignment head → AllClauses assignment tail →
+  AllClauses assignment (head ∷ tail)
+all-cons {assignment = assignment} head tail clause member =
+  Or.elim ∥∥₁_prop (mem-cons.0 member)
+    (λ same. subst (SatisfiesClause assignment) (sym same) head)
+    (tail clause)
+
+models-preserved : {count : ℕ} {original retained : List (Clause count)} →
+  Normalizes original retained → (assignment : Assignment count) →
+  AllClauses assignment original ↔ AllClauses assignment retained
+models-preserved done _ = (λ before. before, λ after. after)
+models-preserved (keep same rest) assignment =
+  let tail = models-preserved rest assignment in
+  (λ before. all-cons (satisfies-included same.0 assignment (before _ mem-cons_self))
+    (tail.0 (λ clause member. before clause (mem-cons_of_mem _ member))),
+  λ after. all-cons (satisfies-included same.1 assignment (after _ mem-cons_self))
+    (tail.1 (λ clause member. after clause (mem-cons_of_mem _ member))))
+models-preserved (skip _ _ opposite rest) assignment =
+  let tail = models-preserved rest assignment in
+  (λ before. tail.0 (λ clause member. before clause (mem-cons_of_mem _ member)),
+  λ after. all-cons (tautology-holds opposite assignment) (tail.1 after))
+
+pub normalization-preserves-models : (count : ℕ) (original retained : List (Clause count)) →
+  Normalizes original retained →
+  Equivalent (record { variable_count = count; clauses = original })
+    (record { variable_count = count; clauses = retained })
+normalization-preserves-models count original retained checked =
+  (refl, λ assignment.
+    subst (λ model. AllClauses assignment original ↔ AllClauses model retained)
+      (sym (subst_refl Assignment {x = count} assignment)) (models-preserved checked assignment))

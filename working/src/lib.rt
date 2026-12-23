@@ -14,6 +14,39 @@ pub use strategy::{StrategyAccess, StrategySession, negative_first, positive_res
 /// Stable index in this database. Learning appends clauses.
 pub type ClauseId = usize;
 
+fn normalize_clause(clause: &[Literal]) -> Option<Vec<Literal>> {
+    let original: Vec<(u64, bool)> = clause.iter()
+        .map(|literal| (literal.variable, literal.negative))
+        .collect();
+    let mut retained = Vec::new();
+    let mut to_retained = Vec::new();
+    let mut to_original = Vec::new();
+    let mut first_by_variable = HashMap::new();
+
+    for (input_index, &literal) in original.iter().enumerate() {
+        let first = match first_by_variable.get(&literal.0) {
+            Some(&first) => first,
+            None => {
+                let first = retained.len();
+                first_by_variable.insert(literal.0, first);
+                retained.push(literal);
+                to_original.push(input_index);
+                first
+            }
+        };
+        if retained[first].1 != literal.1 {
+            assert!(cnf::check_tautology(original.as_slice(), to_original[first], input_index));
+            return None;
+        }
+        to_retained.push(first);
+    }
+
+    assert!(cnf::check_retained_clause(
+        original.as_slice(), retained.as_slice(), to_retained.as_slice(), to_original.as_slice(),
+    ));
+    Some(retained.into_iter().map(|(variable, negative)| Literal { variable, negative }).collect())
+}
+
 pub struct WorkingDatabase {
     variable_count: u64,
     clauses: Vec<Vec<Literal>>,
@@ -23,23 +56,7 @@ impl WorkingDatabase {
     pub fn from_original(original: &OriginalFormula) -> Self {
         let mut clauses = Vec::new();
         for clause in original.clauses() {
-            let mut seen = HashMap::new();
-            let mut normalized = Vec::new();
-            let mut tautology = false;
-            for literal in clause {
-                match seen.insert(literal.variable, literal.negative) {
-                    Some(negative) if negative != literal.negative => {
-                        tautology = true;
-                        break;
-                    }
-                    Some(_) => {}
-                    None => normalized.push(Literal {
-                        variable: literal.variable,
-                        negative: literal.negative,
-                    }),
-                }
-            }
-            if !tautology {
+            if let Some(normalized) = normalize_clause(clause.as_slice()) {
                 clauses.push(normalized);
             }
         }

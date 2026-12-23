@@ -168,13 +168,21 @@ toolchain, and the execution environment.
 
 ### Level 2 — Prove that deductions preserve solutions consistent with the trail
 
-Give mutable storage an abstract model. Test these obligations during
-Level 1 and prove them later using contracts over old and new state.
+The [normalization proof](tasks/issue-26/WALKTHROUGH.md) establishes the
+initial invariant. The clause checks verify that every literal of a
+retained clause occurs in the original clause and vice versa, or that
+a discarded clause contains both signs of a variable. Composing those
+checks preserves formula satisfaction for every assignment over the
+original variable range. The unproved constructor supplies the decoded
+literals, applies each checked change and copies the declared count.
+
+Prove the remaining obligations using contracts over old and new state.
 
 | Operation | Required invariant or transition |
 | --- | --- |
-| Normalize or learn | The working database and F have exactly the same models over the declared range. Prove resolution soundness separately from the first-UIP and jump properties. |
-| Enqueue | Each variable occurs at most once on the trail. The reason for an implication belongs to this database and was unit immediately before that entry. |
+| Normalize | The working database and F have exactly the same models over the declared range. |
+| Learn | Add a clause entailed by the working database, preserving all its models. Prove resolution soundness separately from the first-UIP and jump properties. |
+| Enqueue | A decision restricts models to those that agree with the decision. An implication preserves every model extending the preceding trail. Each variable occurs at most once, and the reason for an implication belongs to the database and was unit before that entry. |
 | Propagate | Preserve every model extending the incoming trail. Return closure or establish that no model extends that trail. A conflict above root alone cannot establish UNSAT. |
 | Undo or restart | Retain exactly the intended prefix, repair assignments, reasons and cursor, and preserve learned clauses and proof history. |
 
@@ -337,7 +345,9 @@ clause deletion remain separate future work.
 - The DIMACS decoder interprets zero as a clause terminator, preserves
   empty clauses and rejects out-of-range literals, unterminated clauses
   and header count mismatches. The working copy keeps the first occurrence
-  of each literal, skips tautologies and preserves empty clauses.
+  of each literal, skips tautologies and preserves empty clauses. Before
+  retaining or skipping a clause, the constructor checks its proposed
+  change using literal positions in the original and retained clauses.
 - Each working clause of length two or more has two distinct watched
   positions. For each pending assignment, visit the list for the literal
   it falsifies. Keep the watch if the other watched literal is true, or

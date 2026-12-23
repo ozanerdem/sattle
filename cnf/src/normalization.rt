@@ -1,0 +1,51 @@
+ghost { use Rattle.cnf.specs.Normalization as spec };
+
+type LiteralKey = (u64, bool);
+
+#[total]
+fn included(input: &[LiteralKey], output: &[LiteralKey], mut positions: &[usize]) -> bool
+    ensures { result ≡ true → spec.Included input.now output.now }
+{
+    for &literal in input {
+        let Some((&position, tail)) = positions.split_first() else {
+            return false;
+        };
+        let Some(&selected) = output.get(position) else {
+            return false;
+        };
+        if selected.0 != literal.0 || selected.1 != literal.1 {
+            return false;
+        }
+        positions = tail;
+    }
+    true
+}
+
+/// Check that every input literal has an equal literal in the retained clause
+/// and vice versa. Each positions slice gives one destination index per literal.
+/// Literal keys pair a variable index with a Boolean that is true for negation.
+#[total]
+pub fn check_retained_clause(
+    original: &[(u64, bool)],
+    retained: &[(u64, bool)],
+    to_retained: &[usize],
+    to_original: &[usize],
+) -> bool
+    ensures { result ≡ true → spec.SameLiterals original.now retained.now }
+{
+    included(original, retained, to_retained) && included(retained, original, to_original)
+}
+
+/// Check that the two indexed literals use the same variable with opposite signs.
+#[total]
+pub fn check_tautology(original: &[(u64, bool)], first: usize, second: usize) -> bool
+    ensures { result ≡ true → spec.OppositeAt original.now first second }
+{
+    let Some(&one) = original.get(first) else {
+        return false;
+    };
+    let Some(&other) = original.get(second) else {
+        return false;
+    };
+    one.0 == other.0 && other.1 == !one.1
+}

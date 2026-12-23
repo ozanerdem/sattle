@@ -1,4 +1,28 @@
-use super::{MAX_VARIABLE_COUNT, check_model, decode_literal};
+use super::{MAX_VARIABLE_COUNT, check_model, check_retained_clause, check_tautology, decode_literal};
+
+#[test]
+fn checks_both_directions_of_literal_retention() {
+    let positive = (1, false);
+    let negative = (1, true);
+    assert!(check_retained_clause(&[positive, positive], &[positive], &[0, 0], &[0]));
+    assert!(check_retained_clause(&[], &[], &[], &[]));
+    assert!(!check_retained_clause(&[positive, negative], &[positive], &[0, 0], &[0]));
+    assert!(!check_retained_clause(&[positive], &[positive, negative], &[0], &[0, 0]));
+    assert!(!check_retained_clause(&[positive], &[positive], &[], &[0]));
+    assert!(!check_retained_clause(&[positive], &[positive], &[1], &[0]));
+}
+
+#[test]
+fn skips_only_clauses_with_a_checked_complementary_pair() {
+    let positive = (1, false);
+    let negative = (1, true);
+    assert!(check_tautology(&[positive, negative], 0, 1));
+    assert!(check_tautology(&[positive, negative], 1, 0));
+    assert!(!check_tautology(&[positive, positive], 0, 1));
+    assert!(!check_tautology(&[positive, (2, true)], 0, 1));
+    assert!(!check_tautology(&[negative], 0, 1));
+    assert!(!check_tautology(&[], 0, 0));
+}
 
 fn check_literal(raw: i64, count: u64, index: u64, negative: bool) {
     let Some(literal) = decode_literal(raw, count) else {

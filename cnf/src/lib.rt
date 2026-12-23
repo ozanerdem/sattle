@@ -7,6 +7,9 @@ const MAX_VARIABLE_COUNT: u64 = 9_223_372_036_854_775_807;
 mod model;
 pub use model::check_model;
 
+mod normalization;
+pub use normalization::{check_retained_clause, check_tautology};
+
 #[derive(Copy, Clone)]
 pub struct BoundedLiteral {
     index: u64,

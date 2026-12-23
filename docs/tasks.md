@@ -123,12 +123,11 @@ H depends on G. Its tasks inherit that prerequisite.
 
 ## What remains to prove about search and strategies?
 
-These follow-ups are outside the first solver epic. Each starts a longer
-proof effort. Neither closes an entire verification level.
+These follow-ups are outside the first solver epic.
 
-- **Level 2** starts with [#26](https://github.com/ozanerdem/sattle/issues/26)
-  after #1. Prove normalization preserves the original models. Extend
-  that invariant through trail updates, propagation, learning and undo.
+- **Level 2** begins with the [normalization equivalence proof](tasks/issue-26/WALKTHROUGH.md)
+  in [#26](https://github.com/ozanerdem/sattle/issues/26). The remaining proofs
+  cover trail updates, propagation, learning and undo.
 - **Level 3** starts with [#27](https://github.com/ozanerdem/sattle/issues/27)
   after #26. Prove the abstract request theorem for finite traces under
   explicit transition assumptions. Prove that the engine meets those assumptions

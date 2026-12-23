@@ -1,7 +1,11 @@
 pub mod Examples
 pub mod Model
+pub mod Normalization
 
 from Rattle.core.specs.Lemmas.Auto use auto
 from std.Bool use and-false, and-true, and_assoc, or-false, or-true
+from Normalization use included-cons, included-nil, indexed-member, opposite-at
 
 pub ruleset default_tactic = (auto, and-false, and-true, and_assoc, or-false, or-true)
+pub ruleset normalization-default_tactic = (auto, and-false, and-true,
+  included-cons, included-nil, indexed-member, opposite-at)

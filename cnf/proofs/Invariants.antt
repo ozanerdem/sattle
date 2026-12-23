@@ -4,8 +4,9 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌≤◌
 from Rattle.cnf.crate.given use
   model-check_model-given, model-clause_holds-given, model-complete_and_consistent-given,
-  model-contains-given, model-entries_in_range-given
+  model-contains-given, model-entries_in_range-given, normalization-included-given
 from Rattle.cnf.specs.Model use assigned_through, clause_holds, entries_in_range, formula_holds, occurs
+from Rattle.cnf.specs.Normalization use Included
 from std.Bool use ◌&&◌
 from std.List use map
 from std.Path use ◌≡◌
@@ -37,4 +38,10 @@ model-check_model = record {
   loop-clause = λ now. (now.satisfied && formula_holds now.candidate.now
       (map (λ clause. clause.now) now.clause-iterator)) ≡
     formula_holds now.candidate.now (map (λ clause. clause.now) now.clauses.now);
+}
+
+abbrev pub normalization-included {𝓁} : normalization-included-given {𝓁, _}
+normalization-included = record {
+  loop-literal = λ now. Included now.literal-iterator now.output.now →
+    Included now.input.now now.output.now;
 }

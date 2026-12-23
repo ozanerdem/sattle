@@ -38,8 +38,11 @@ in three stages, beginning with the evidence a user can check.
    cover decoded inputs.
    Decoding, conversion, I/O, and supervision of the checker process
    remain trusted.
-2. **Verified deductions.** Prove that normalization, propagation,
-   learning and undo preserve the solver's logical invariants.
+2. **Verified deductions.** The [normalization proof](docs/tasks/issue-26/WALKTHROUGH.md)
+   shows that deleting repeated literals and dropping tautological clauses
+   preserves exactly the original models. The proof covers the checks on
+   decoded clauses. The solver tests exercise database construction.
+   Proofs for trail updates, propagation, learning and undo remain open.
 3. **Strategy-independent soundness.** Prove that every completed answer
    is correct for any policy using the checked interface. A policy can
    still waste time or stop with UNKNOWN.
@@ -409,8 +412,8 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 - **Implemented** — [Standalone certificate validation](#check-a-certificate)
   for total models and additions-only RUP refutations.
 - **Implemented** — The [working clause database and reversible assignment trail](docs/tasks/issue-11/WALKTHROUGH.md).
-  The database normalizes a copy of the input. The trail can undo one decision
-  level at a time and keep root assignments.
+  The database checks [each clause change during normalization](docs/tasks/issue-26/WALKTHROUGH.md).
+  The trail can undo one decision level at a time and keep root assignments.
 - **Implemented** — [Two-watched-literal propagation](docs/tasks/issue-12/WALKTHROUGH.md)
   in the working solver. Loading and propagating after a decision reach
   unit closure or report a conflicting clause. Undo restores the preceding
