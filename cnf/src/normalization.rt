@@ -3,7 +3,7 @@ use super::Literal;
 ghost { use Rattle.cnf.specs.Normalization as spec };
 ghost { from std.List use map };
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Drop)]
 pub enum NormalizationStep<Positions> {
     Retain { to_retained: Positions, to_original: Positions },
     Skip { first: usize, second: usize },
