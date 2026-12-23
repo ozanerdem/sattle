@@ -390,6 +390,153 @@ fn assert_learning_preserves_models(
     }
 }
 
+fn assert_vivification(state: &Propagator, original: &OriginalFormula, original_count: usize) {
+    let database = state.trail().database();
+    let count = original.variable_count() as usize;
+    assert_eq!(database.variable_count(), original.variable_count());
+    assert_eq!(&database.clauses()[..original_count], original.clauses());
+    for model in 0..(1 << count) {
+        assert_eq!(satisfied(database.clauses(), model), satisfied(original.clauses(), model));
+    }
+
+    for id in original_count..database.clauses().len() {
+        let mut assumptions = vec![None; count];
+        for literal in database.clause(id).unwrap() {
+            assumptions[literal.variable as usize - 1] = Some(literal.negative);
+        }
+        assert!(scan_to_closure(&database.clauses()[..id], assumptions).is_none());
+    }
+}
+
+#[test]
+fn vivification_shortens_a_clause_and_installs_watches_for_later_search() {
+    let bytes = b"p cnf 4 3\n1 2 3 0\n1 2 -3 0\n4 0\n";
+    let original = dimacs::load(&mut bytes.as_slice()).unwrap();
+    let (mut state, _) = load(bytes);
+    let result = state.vivify_root(2).unwrap();
+    assert_eq!(result, Vivification {
+        attempts: 2,
+        additions: 0,
+        propagation: Propagation { processed_literals: 0, watch_visits: 0, conflict: None },
+    });
+    assert_vivification(&state, &original, 3);
+
+    let result = state.vivify_root(3).unwrap();
+    assert_eq!(result.attempts, 3);
+    assert_eq!(result.additions, 1);
+    assert_eq!(state.trail().database().clause(3), Some([lit(1, false), lit(2, false)].as_slice()));
+    assert_eq!(state.trail().entries(), &[entry(4, 0, Some(2))]);
+    assert_eq!(state.trail().cursor(), 1);
+    assert_vivification(&state, &original, 3);
+
+    state.decide(lit(1, true)).unwrap();
+    let propagation = state.propagate();
+    assert_propagation(&state, 2, &propagation);
+    assert_eq!(state.trail().assignment(2), Some(&entry(2, 1, Some(3))));
+    state.undo_level().unwrap();
+    assert_eq!(state.trail().entries(), &[entry(4, 0, Some(2))]);
+}
+
+#[test]
+fn vivification_skips_duplicate_clauses_by_content_and_counts_failed_checks() {
+    let bytes = b"p cnf 3 3\n1 2 3 0\n2 1 -3 0\n2 1 0\n";
+    let original = dimacs::load(&mut bytes.as_slice()).unwrap();
+    let (mut state, _) = load(bytes);
+    let result = state.vivify_root(10).unwrap();
+    assert_eq!(result.attempts, 6);
+    assert_eq!(result.additions, 0);
+    assert_vivification(&state, &original, 3);
+
+    let bytes = b"p cnf 3 2\n1 2 3 0\n2 1 -3 0\n";
+    let original = dimacs::load(&mut bytes.as_slice()).unwrap();
+    let (mut state, _) = load(bytes);
+    let result = state.vivify_root(10).unwrap();
+    assert_eq!(result.attempts, 5);
+    assert_eq!(result.additions, 1);
+    assert_vivification(&state, &original, 2);
+}
+
+#[test]
+fn vivification_watches_two_literals_that_are_not_already_false() {
+    let bytes = b"p cnf 4 3\n1 2 3 4 0\n1 2 3 -4 0\n-1 0\n";
+    let original = dimacs::load(&mut bytes.as_slice()).unwrap();
+    let (mut state, _) = load(bytes);
+    let result = state.vivify_root(4).unwrap();
+    assert_eq!(result.additions, 2);
+    assert_eq!(state.watch_positions[4], [1, 2]);
+    assert_vivification(&state, &original, 3);
+
+    state.decide(lit(2, true)).unwrap();
+    let propagation = state.propagate();
+    assert_propagation(&state, 2, &propagation);
+    assert_eq!(state.trail().assignment(3), Some(&entry(3, 1, Some(4))));
+}
+
+#[test]
+fn vivification_settles_a_unit_on_the_last_attempt() {
+    let bytes = b"p cnf 4 4\n1 2 0\n1 -2 0\n-1 3 0\n4 0\n";
+    let original = dimacs::load(&mut bytes.as_slice()).unwrap();
+    let (mut state, _) = load(bytes);
+    let result = state.vivify_root(2).unwrap();
+    assert_eq!(result.attempts, 2);
+    assert_eq!(result.additions, 1);
+    assert_eq!(result.propagation.processed_literals, 2);
+    assert_eq!(result.propagation.conflict, None);
+    assert_eq!(state.trail().entries(), &[entry(4, 0, Some(3)), entry(1, 0, Some(4)), entry(3, 0, Some(2))]);
+    assert_eq!(state.trail().cursor(), 3);
+    assert_propagation(&state, 1, &result.propagation);
+    assert_vivification(&state, &original, 4);
+}
+
+#[test]
+fn vivification_propagates_a_non_unit_clause_with_one_free_literal() {
+    let bytes = b"p cnf 3 3\n1 2 3 0\n1 2 -3 0\n-1 0\n";
+    let original = dimacs::load(&mut bytes.as_slice()).unwrap();
+    let (mut state, _) = load(bytes);
+    let result = state.vivify_root(3).unwrap();
+    assert_eq!(result.attempts, 3);
+    assert_eq!(result.additions, 2);
+    assert_eq!(state.trail().database().clause(4), Some([lit(1, false), lit(2, false)].as_slice()));
+    assert_eq!(state.trail().assignment(2), Some(&entry(2, 0, Some(4))));
+    assert_eq!(state.trail().cursor(), 2);
+    assert_propagation(&state, 1, &result.propagation);
+    assert_vivification(&state, &original, 3);
+}
+
+#[test]
+fn vivification_reports_a_root_conflict_and_replays_the_complete_trace() {
+    let bytes = b"p cnf 3 4\n1 2 0\n1 -2 0\n-1 3 0\n-1 -3 0\n";
+    let original = dimacs::load(&mut bytes.as_slice()).unwrap();
+    let (mut state, _) = load(bytes);
+    let result = state.vivify_root(1).unwrap();
+    assert_eq!(result.attempts, 1);
+    assert_eq!(result.additions, 1);
+    assert!(result.propagation.conflict.is_some());
+    assert_propagation(&state, 0, &result.propagation);
+    assert_vivification(&state, &original, 4);
+    assert_eq!(signed_trace(state.refute_root_conflict(&original).unwrap().as_slice()), vec![vec![2], vec![]]);
+    assert_eq!(state.vivify_root(2), Err(VivifyError::UnresolvedConflict));
+}
+
+#[test]
+fn vivification_rejects_invalid_calls_before_changing_state() {
+    let (mut state, _) = load(b"p cnf 2 2\n1 2 0\n1 -2 0\n");
+    assert_eq!(state.vivify_root(0), Err(VivifyError::ZeroBudget));
+    state.decide(lit(1, true)).unwrap();
+    assert_eq!(state.vivify_root(1), Err(VivifyError::AboveRoot));
+    assert_eq!(state.trail().entries().len(), 1);
+    assert_eq!(state.trail().cursor(), 0);
+    assert_eq!(state.trail().database().clauses().len(), 2);
+
+    assert!(state.propagate().conflict.is_some());
+    assert_eq!(state.learn_from_conflict().unwrap(), 2);
+    assert_eq!(state.vivify_root(1), Err(VivifyError::PendingPropagation));
+    assert_eq!(state.trail().entries(), &[entry(1, 0, Some(2))]);
+    assert_eq!(state.trail().cursor(), 0);
+    assert_eq!(state.trail().database().clauses().len(), 3);
+    assert_eq!(state.propagate().processed_literals, 1);
+}
+
 #[test]
 fn learns_a_root_unit_and_both_first_decisions_reach_a_model() {
     let bytes = b"p cnf 3 3\n-1 2 0\n-1 -2 0\n1 3 0\n";

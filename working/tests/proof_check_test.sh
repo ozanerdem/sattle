@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-producer=$1 checker=$2 empty=$3 units=$4 binary=$5
+producer=$1 checker=$2 empty=$3 units=$4 binary=$5 vivification=$6
 proof="$TEST_TMPDIR/proof.rup"
 certificate="$TEST_TMPDIR/proof.cert"
 stderr="$TEST_TMPDIR/stderr"
@@ -23,6 +23,8 @@ check_fixture "$units"
 cmp "$proof" <(printf '0\n')
 check_fixture "$binary" 1
 cmp "$proof" <(printf '%s\n' '-1 0' '0')
+check_fixture "$vivification" vivify
+cmp "$proof" <(printf '%s\n' '2 0' '0')
 
 printf 's UNSATISFIABLE\n0\n' > "$certificate"
 status=0

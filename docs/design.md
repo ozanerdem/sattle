@@ -306,10 +306,14 @@ request traces and model checks.
 
 ## Preprocessing and inprocessing
 
-Both milestones start with clause vivification. For example, removing
-y from (¬x ∨ y) in the worked formula gives ¬x. The earlier RUP argument
-justifies that addition. A strategy that requests this pass could avoid
-the first conflict during search by deriving ¬x before making a decision.
+The working engine implements [bounded clause vivification at root](tasks/issue-29/WALKTHROUGH.md).
+It visits the clauses present when the pass begins and tries removing
+each literal in turn. It tests each candidate by reverse
+unit propagation (RUP) against the clauses already in the database. For
+example, removing y from (¬x ∨ y) in the worked formula gives ¬x. The
+earlier RUP argument justifies adding ¬x before the first decision.
+
+The remaining strategy methods are proposed.
 
 - **G** adds `preprocess(attempts)`. Allow one optional call at root after
   loading and before the first search.
@@ -317,13 +321,17 @@ the first conflict during search by deriving ¬x before making a decision.
   level zero with propagation complete. Above root, the strategy must
   explicitly restart and check the resulting status before calling it.
 
-Require an unfinished session and a positive budget. Reject invalid calls
-before mutation. Count each candidate tested against the budget. Skip
-duplicate additions. For each successful RUP check, log the clause before
-using it, install watches or handle a unit or empty clause, then propagate
-to closure or a conclusion. Stop between attempts or at termination.
-Return attempts and additions, and update cumulative work. A pass may
-add nothing. Preserve the phase and all accepted additions across restarts.
+The engine pass requires decision level zero, propagation closure, no
+conflict, and a positive budget. It skips candidates whose literals already
+form a clause in the database and counts each remaining RUP check. Each
+accepted clause enters the proof order before the engine uses it. The engine
+chooses watches using the current assignment, installs any implication or
+conflict, and propagates before the next check. It returns attempts,
+additions, and propagation work, stopping at a conflict or between attempts.
+If a later check exhausts its workspace, earlier additions and their
+propagation survive. The proposed session methods will require an
+unfinished session, update cumulative work and preserve the phase across
+restarts.
 
 Keep earlier clauses, stable identifiers, root reasons, learned clauses
 and proof order. The shorter clause makes the longer one redundant.
@@ -435,7 +443,7 @@ earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) fo
 | D. Drive bounded search | A3, C3 | The [strategy tests](tasks/issue-18/EVIDENCE.md) run both policies through the same session methods and cover restart, request exhaustion and the last allowed request. The [bounded search tests](tasks/issue-16/EVIDENCE.md) compare uninterrupted and sliced runs with identical decisions. |
 | E. Expose the solver CLI | D, standalone checker | The [executable tests](tasks/issue-20/EVIDENCE.md) exercise SAT, UNSAT, UNKNOWN and errors with both strategies. They evaluate models against the original clauses, replay refutations with DRAT-trim and check that checker failures leave stdout empty. The [README](../README.md#build-and-run-sattle) gives the invocation and exit codes. |
 | F. Exercise strategy interactions | D, standalone checker | The [two-variable matrix](tasks/issue-21/EVIDENCE.md) compares both strategies with truth tables on all 256 subsets of the eight unit and binary clauses and checks every certificate. The [seeded replay tests](tasks/issue-22/EVIDENCE.md) exercise invalid requests and terminal inspection, and preserve an injected mismatch while removing clauses and calls. |
-| G. Simplify before search | First release | Compare runs with and without preprocessing. Replay each addition and check models against the original input. |
+| G. Simplify before search | First release | [Engine fixtures](tasks/issue-29/EVIDENCE.md) replay each addition and compare the original and augmented formulas by truth table. The strategy request will compare runs with and without preprocessing. |
 | H. Simplify between searches | G | Compare fixed and adaptive schedules through the same session methods. Check restart safety and proof continuity. |
 
 For F, save the CNF and request trace for any mismatch. Check a stopped

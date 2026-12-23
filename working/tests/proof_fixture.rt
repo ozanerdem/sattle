@@ -8,14 +8,10 @@ use dimacs::Literal;
 use working::{Propagator, WorkingDatabase};
 
 fn run() -> Result<(), &'static str> {
-    let usage = "usage: proof_fixture FORMULA.cnf [1]";
+    let usage = "usage: proof_fixture FORMULA.cnf [1|vivify]";
     let mut args = env::args_os().skip(1);
     let path = args.next().ok_or(usage)?;
-    let decide = match args.next() {
-        None => false,
-        Some(argument) if argument.as_os_str().as_encoded_bytes() == b"1" => true,
-        Some(_) => return Err(usage),
-    };
+    let mode = args.next();
     if args.next().is_some() {
         return Err(usage);
     }
@@ -23,11 +19,18 @@ fn run() -> Result<(), &'static str> {
     let mut file = File::open(path).map_err(|_| "could not open fixture")?;
     let original = dimacs::load(&mut file).map_err(|_| "could not read fixture")?;
     let (mut engine, _) = Propagator::load(WorkingDatabase::from_original(&original));
-    if decide {
-        engine.decide(Literal { variable: 1, negative: false }).map_err(|_| "decision failed")?;
-        engine.propagate();
-        engine.learn_from_conflict().map_err(|_| "learning failed")?;
-        engine.propagate();
+    match mode.as_ref().map(|argument| argument.as_os_str().as_encoded_bytes()) {
+        None => {}
+        Some(b"1") => {
+            engine.decide(Literal { variable: 1, negative: false }).map_err(|_| "decision failed")?;
+            engine.propagate();
+            engine.learn_from_conflict().map_err(|_| "learning failed")?;
+            engine.propagate();
+        }
+        Some(b"vivify") => {
+            engine.vivify_root(1).map_err(|_| "vivification failed")?;
+        }
+        Some(_) => return Err(usage),
     }
 
     let trace = engine.refute_root_conflict(&original).map_err(|_| "could not produce refutation")?;
