@@ -67,4 +67,4 @@ to accepted refutations over decoded formulas. The engine fixtures check
 proof order, propagation, state retention and model preservation for the
 tested inputs. The working engine runs in unproved mode.
 
-README updated — Current status documents the internal engine pass and the planned strategy request. The engine fixtures exercise the pass, while the existing CLI regression tests and strategy example exercise their documented behavior.
+README updated — Current status and Combine preprocessing and inprocessing document the internal engine pass and the planned strategy methods. The engine fixtures exercise the pass, while the existing CLI regression tests and strategy example exercise their documented behavior.

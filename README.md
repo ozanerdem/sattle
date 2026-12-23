@@ -202,12 +202,15 @@ level zero. See the [recorded requests and models](docs/tasks/issue-18/EVIDENCE.
 
 ### Combine preprocessing and inprocessing
 
-The next [two milestones](docs/tasks.md#preprocessing-and-inprocessing)
-will let strategies simplify clauses before search (preprocessing) and
-between searches (inprocessing). The proposed first technique tries to
-remove a literal from a clause. The engine must justify each shorter
-clause before using it. Each pass reports how many candidates it tried
-and how many shorter clauses it added.
+The working engine implements bounded clause vivification at decision
+level zero. It tries removing one literal at a time and checks that the
+earlier clauses imply each shorter clause before using it. A pass
+reports how many candidates it checked and how many clauses it added.
+See the [vivification walkthrough](docs/tasks/issue-29/WALKTHROUGH.md).
+
+The [planned strategy methods](docs/tasks.md#preprocessing-and-inprocessing)
+will let strategies request simplification before search (preprocessing)
+and between searches (inprocessing).
 
 <!-- readme:start passes -->
 ```rust
@@ -250,9 +253,9 @@ pub fn adaptive<S: SimplifyingSession>(s: &mut S) -> Result<(), S::Error> {
 ```
 <!-- readme:end adaptive -->
 
-The script checks that the strategy skips the next pass after an
-unproductive one. It supplies the observations and terminal status itself.
-The solver does not implement these techniques yet.
+The scripted session supplies the observations and terminal status. The
+test checks that the strategy skips its next simplification pass after
+an unproductive one.
 
 ### How a random walk searches for a model
 
