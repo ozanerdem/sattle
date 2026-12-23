@@ -382,7 +382,11 @@ then run `python3 scripts/check_readme.py --write`. Follow the
 
 ## Current status
 
-- **Planned after the first release** — [Preprocessing](https://github.com/ozanerdem/sattle/issues/28) and [inprocessing](https://github.com/ozanerdem/sattle/issues/31).
+- **Implemented** — [Bounded clause vivification at root](docs/tasks/issue-29/WALKTHROUGH.md)
+  in the working engine. The pass checks shorter clauses by reverse unit
+  propagation and keeps accepted additions in proof order.
+- **Planned** — [A strategy request for preprocessing](https://github.com/ozanerdem/sattle/issues/30)
+  and [inprocessing](https://github.com/ozanerdem/sattle/issues/31).
 - **Implemented** — A pinned Rattle toolchain and a
   [CLI for one DIMACS formula](docs/tasks/issue-19/WALKTHROUGH.md).
   SAT and UNSAT output include evidence accepted by the standalone checker.
