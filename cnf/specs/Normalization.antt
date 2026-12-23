@@ -1,6 +1,7 @@
 from Prim.Native.Nat use ℕ
 from Rattle.cnf.specs use Clause, Literal
-from Rattle.core.specs.Sequences.Slice use HasAt
+from Rattle.cnf.types use Literal as RawLiteral
+from RattleOwnership.References use RefValue
 from std.Bool use Bool, not
 from std.List use List, Mem, map, [], ◌∷◌
 from std.Path use ◌≡◌
@@ -14,10 +15,18 @@ Included source target = (key : Key) → Mem key source → Mem key target
 abbrev pub SameLiterals : List Key → List Key → Type 0
 SameLiterals source target = Included source target × Included target source
 
-abbrev pub OppositeAt : List Key → ℕ → ℕ → Type 0
-OppositeAt clause first second =
-  (index : ℕ) × (sign : Bool) × HasAt clause first (index, sign) ×
-  HasAt clause second (index, not sign)
+abbrev pub Complementary : List Key → Type 0
+Complementary clause =
+  (index : ℕ) × (sign : Bool) × Mem (index, sign) clause × Mem (index, not sign) clause
+
+abbrev pub raw_key : RawLiteral → Key
+raw_key literal = (literal.variable, literal.negative)
+
+abbrev pub raw_keys : List RawLiteral → List Key
+raw_keys clause = map raw_key clause
+
+abbrev pub clause_keys : RefValue (List RawLiteral) → List Key
+clause_keys clause = raw_keys clause.now
 
 abbrev pub literal-key : {count : ℕ} → Literal count → Key
 literal-key literal = (literal.variable.index, literal.negative)
@@ -25,11 +34,10 @@ literal-key literal = (literal.variable.index, literal.negative)
 abbrev pub keys : {count : ℕ} → Clause count → List Key
 keys clause = map literal-key clause
 
-pub data Normalizes {count : ℕ} : List (Clause count) → List (Clause count) → Type 0 where
+pub data Normalizes : List (List Key) → List (List Key) → Type 0 where
   done : Normalizes [] []
-  keep : {original retained : Clause count} {before after : List (Clause count)} →
-    SameLiterals (keys original) (keys retained) →
+  keep : {original retained : List Key} {before after : List (List Key)} →
+    SameLiterals original retained →
     Normalizes before after → Normalizes (original ∷ before) (retained ∷ after)
-  skip : {clause : Clause count} {before after : List (Clause count)} →
-    (first second : ℕ) → OppositeAt (keys clause) first second →
+  skip : {clause : List Key} {before after : List (List Key)} → Complementary clause →
     Normalizes before after → Normalizes (clause ∷ before) after

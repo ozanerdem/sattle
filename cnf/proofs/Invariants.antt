@@ -4,9 +4,10 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌≤◌
 from Rattle.cnf.crate.given use
   model-check_model-given, model-clause_holds-given, model-complete_and_consistent-given,
-  model-contains-given, model-entries_in_range-given, normalization-included-given
+  model-contains-given, model-entries_in_range-given, normalization-check_normalization-given,
+  normalization-included-given
 from Rattle.cnf.specs.Model use assigned_through, clause_holds, entries_in_range, formula_holds, occurs
-from Rattle.cnf.specs.Normalization use Included
+from Rattle.cnf.specs.Normalization use Included, Normalizes, clause_keys, raw_keys
 from std.Bool use ◌&&◌
 from std.List use map
 from std.Path use ◌≡◌
@@ -42,6 +43,13 @@ model-check_model = record {
 
 abbrev pub normalization-included {𝓁} : normalization-included-given {𝓁, _}
 normalization-included = record {
-  loop-literal = λ now. Included now.literal-iterator now.output.now →
-    Included now.input.now now.output.now;
+  loop-literal = λ now. Included (raw_keys now.literal-iterator) (raw_keys now.output.now) →
+    Included (raw_keys now.input.now) (raw_keys now.output.now);
+}
+
+abbrev pub normalization-check_normalization {𝓁} : normalization-check_normalization-given {𝓁, _}
+normalization-check_normalization = record {
+  loop-clause = λ now. (now.original_count ≡ now.retained_count) ×
+    (Normalizes (map clause_keys now.clause-iterator) (map clause_keys now.retained.now) →
+      Normalizes (map clause_keys now.original.now) (map clause_keys now.args.retained.now));
 }

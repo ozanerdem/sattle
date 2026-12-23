@@ -2,13 +2,24 @@ ghost {
     from Rattle.core.specs.Numbers.Int use SomeIf, is_below, magnitude
 };
 
+use core::lang::rust;
+use std::fmt::Debug;
+
 const MAX_VARIABLE_COUNT: u64 = 9_223_372_036_854_775_807;
 
 mod model;
 pub use model::check_model;
 
 mod normalization;
-pub use normalization::{check_retained_clause, check_tautology};
+pub use normalization::{check_normalization, NormalizationStep};
+
+/// The index and sign of a literal in a decoded formula.
+#[derive(Copy, Clone, Debug)]
+#[derive(rust::LoosePartialEq, rust::LooseEq)]
+pub struct Literal {
+    pub variable: u64,
+    pub negative: bool,
+}
 
 #[derive(Copy, Clone)]
 pub struct BoundedLiteral {

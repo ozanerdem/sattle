@@ -169,12 +169,14 @@ toolchain, and the execution environment.
 ### Level 2 — Prove that deductions preserve solutions consistent with the trail
 
 The [normalization proof](tasks/issue-26/WALKTHROUGH.md) establishes the
-initial invariant. The clause checks verify that every literal of a
-retained clause occurs in the original clause and vice versa, or that
-a discarded clause contains both signs of a variable. Composing those
-checks preserves formula satisfaction for every assignment over the
-original variable range. The unproved constructor supplies the decoded
-literals, applies each checked change and copies the declared count.
+initial invariant for accepted results. The constructor proposes a working
+database and supplies positions that justify each change. The proved check
+consumes each input clause and its justification in order. It requires
+each retained clause to contain the same literals and each skipped clause
+to contain both signs of a variable. It also requires the same declared
+variable count and consumes the entire output. The constructor stores the
+same output it passed to the check. Every total assignment over that
+range then satisfies both formulas or falsifies both.
 
 Prove the remaining obligations using contracts over old and new state.
 
@@ -345,9 +347,9 @@ clause deletion remain separate future work.
 - The DIMACS decoder interprets zero as a clause terminator, preserves
   empty clauses and rejects out-of-range literals, unterminated clauses
   and header count mismatches. The working copy keeps the first occurrence
-  of each literal, skips tautologies and preserves empty clauses. Before
-  retaining or skipping a clause, the constructor checks its proposed
-  change using literal positions in the original and retained clauses.
+  of each literal, skips tautologies and preserves empty clauses. The
+  constructor passes the complete proposal and the original database to
+  the proved normalization check before accepting the output.
 - Each working clause of length two or more has two distinct watched
   positions. For each pending assignment, visit the list for the literal
   it falsifies. Keep the watch if the other watched literal is true, or

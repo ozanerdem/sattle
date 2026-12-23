@@ -4,8 +4,9 @@ pub mod Normalization
 
 from Rattle.core.specs.Lemmas.Auto use auto
 from std.Bool use and-false, and-true, and_assoc, or-false, or-true
-from Normalization use included-cons, included-nil, indexed-member, opposite-at
+from Normalization use included-cons, included-nil, keyed-member, opposite-at, same-key
+from Rattle.cnf.specs.Normalization use done, keep, skip
 
 pub ruleset default_tactic = (auto, and-false, and-true, and_assoc, or-false, or-true)
 pub ruleset normalization-default_tactic = (auto, and-false, and-true,
-  included-cons, included-nil, indexed-member, opposite-at)
+  included-cons, included-nil, keyed-member, opposite-at, same-key, done, keep, skip)

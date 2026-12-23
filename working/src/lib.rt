@@ -2,8 +2,10 @@
 
 //! Working clauses and assignments for the solver.
 
+use cnf::NormalizationStep;
 use dimacs::{Literal, OriginalFormula};
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 mod session;
 pub use session::{Polarity, SearchError, Session, Status, View, Work};
@@ -14,37 +16,40 @@ pub use strategy::{StrategyAccess, StrategySession, negative_first, positive_res
 /// Stable index in this database. Learning appends clauses.
 pub type ClauseId = usize;
 
-fn normalize_clause(clause: &[Literal]) -> Option<Vec<Literal>> {
-    let original: Vec<(u64, bool)> = clause.iter()
-        .map(|literal| (literal.variable, literal.negative))
-        .collect();
+fn propose_normalization(
+    clause: &[Literal],
+    to_retained: &mut Vec<usize>,
+    to_original: &mut Vec<usize>,
+) -> (Option<Vec<Literal>>, NormalizationStep<Range<usize>>) {
     let mut retained = Vec::new();
-    let mut to_retained = Vec::new();
-    let mut to_original = Vec::new();
+    let retained_start = to_retained.len();
+    let original_start = to_original.len();
     let mut first_by_variable = HashMap::new();
 
-    for (input_index, &literal) in original.iter().enumerate() {
-        let first = match first_by_variable.get(&literal.0) {
+    for (input_index, &literal) in clause.iter().enumerate() {
+        let first = match first_by_variable.get(&literal.variable) {
             Some(&first) => first,
             None => {
                 let first = retained.len();
-                first_by_variable.insert(literal.0, first);
+                first_by_variable.insert(literal.variable, first);
                 retained.push(literal);
                 to_original.push(input_index);
                 first
             }
         };
-        if retained[first].1 != literal.1 {
-            assert!(cnf::check_tautology(original.as_slice(), to_original[first], input_index));
-            return None;
+        if retained[first].negative != literal.negative {
+            let first = to_original[original_start + first];
+            to_retained.truncate(retained_start);
+            to_original.truncate(original_start);
+            return (None, NormalizationStep::Skip { first, second: input_index });
         }
         to_retained.push(first);
     }
 
-    assert!(cnf::check_retained_clause(
-        original.as_slice(), retained.as_slice(), to_retained.as_slice(), to_original.as_slice(),
-    ));
-    Some(retained.into_iter().map(|(variable, negative)| Literal { variable, negative }).collect())
+    (Some(retained), NormalizationStep::Retain {
+        to_retained: retained_start..to_retained.len(),
+        to_original: original_start..to_original.len(),
+    })
 }
 
 pub struct WorkingDatabase {
@@ -55,12 +60,36 @@ pub struct WorkingDatabase {
 impl WorkingDatabase {
     pub fn from_original(original: &OriginalFormula) -> Self {
         let mut clauses = Vec::new();
+        let mut steps = Vec::new();
+        let mut to_retained = Vec::new();
+        let mut to_original = Vec::new();
         for clause in original.clauses() {
-            if let Some(normalized) = normalize_clause(clause.as_slice()) {
+            let (retained, step) =
+                propose_normalization(clause.as_slice(), &mut to_retained, &mut to_original);
+            if let Some(normalized) = retained {
                 clauses.push(normalized);
             }
+            steps.push(step);
         }
-        Self { variable_count: original.variable_count(), clauses }
+
+        let input: Vec<&[Literal]> =
+            original.clauses().iter().map(|clause| clause.as_slice()).collect();
+        let output: Vec<&[Literal]> = clauses.iter().map(|clause| clause.as_slice()).collect();
+        let steps: Vec<NormalizationStep<&[usize]>> = steps.iter().map(|step| match step {
+            NormalizationStep::Retain { to_retained: target_positions, to_original: source_positions } =>
+                NormalizationStep::Retain {
+                    to_retained: &to_retained[target_positions.clone()],
+                    to_original: &to_original[source_positions.clone()],
+                },
+            NormalizationStep::Skip { first, second } =>
+                NormalizationStep::Skip { first: *first, second: *second },
+        }).collect();
+        let variable_count = original.variable_count();
+        assert!(cnf::check_normalization(
+            original.variable_count(), variable_count, input.as_slice(), output.as_slice(),
+            steps.as_slice(),
+        ));
+        Self { variable_count, clauses }
     }
 
     pub fn variable_count(&self) -> u64 {

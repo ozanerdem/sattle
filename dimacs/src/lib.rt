@@ -4,11 +4,7 @@
 
 use std::io::{self, Read};
 
-#[derive(Debug, PartialEq, Eq)]
-pub struct Literal {
-    pub variable: u64,
-    pub negative: bool,
-}
+pub use cnf::Literal;
 
 pub struct OriginalFormula {
     bytes: Vec<u8>,
