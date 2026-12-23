@@ -45,10 +45,11 @@ request budget, work counters, and outcome.
 
 The host budget counts accepted search, restart, and preprocessing
 requests. The proposed inprocessing rule also spends one request per
-accepted pass. The decision limit for a search slice is separate. After the last accepted
-request, SAT, UNSAT, or engine failure takes precedence over UNKNOWN.
-A return to a live session requires propagation closure and no pending
-conflict.
+accepted pass. The decision limit for a search slice is separate. The engine first settles
+the operation as unfinished, SAT, UNSAT, or failed. An unfinished result
+requires propagation closure, no pending conflict, and an unassigned
+declared variable. The host budget can turn only that result into
+UNKNOWN. The other results survive even on the final allowed request.
 
 The [preprocessing request](../issue-30/WALKTHROUGH.md) is available
 once, before search. The proposed inprocessing request is available after search has begun,
@@ -116,7 +117,10 @@ The [abstract examples](../../../session_contract/proofs/Examples.antt)
 show rejection of an early inprocessing request, a second
 preprocessing request, and preprocessing after search has started.
 They also show that the log after restart has the old log as an
-ordered prefix.
+ordered prefix. The zero-budget examples preserve SAT, UNSAT, and
+failure. A closed load of the empty formula with zero declared
+variables can return its checked empty model and has no unfinished
+result.
 
 ## Where the claim ends
 
@@ -127,7 +131,8 @@ such a run and gives no termination guarantee.
 
 The working engine still has to establish the concrete obligations for
 trail updates and reasons, cursor and watch consistency, propagation
-closure, learning, backtracking, restart, guard enforcement, and
+closure, learning, backtracking, restart, guard enforcement, the
+per-slice decision limit, and
 retention of the proof history. It must connect its checks and
 certificate accessors to the terminal transitions. The host must
 publish the checked evidence for the same input. See the

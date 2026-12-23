@@ -205,9 +205,10 @@ The [abstract session theorem](tasks/issue-27/WALKTHROUGH.md) uses
 induction over finite request sequences. It starts with the model
 equivalence established by normalization and requires each addition
 to follow from the preceding database. Rejection preserves the
-entire state. A live return requires propagation closure and no
-pending conflict. A SAT result exposes a total model of the original
-decoded formula. A UNSAT result requires a checked refutation of the
+entire state. A live return requires propagation closure, no pending
+conflict, and an unassigned declared variable. The host budget can
+change only an unfinished result to UNKNOWN. A SAT result exposes a
+total model of the original decoded formula. A UNSAT result requires a checked refutation of the
 same formula. UNKNOWN and failure make no claim about satisfiability.
 
 A policy can choose each request from earlier observations. It can

@@ -94,13 +94,23 @@ pub data Request (count : ℕ) : Type 0 where
   inprocess : ℕ → Request count
   stop : Request count
 
+abbrev pub FreeVariable : {count : ℕ} → Engine count → cnf.Variable count → Type 0
+FreeVariable engine variable =
+  ((entry : Entry _) → Mem entry engine.root → ¬ (entry.literal.variable.index ≡ variable.index)) ×
+  ((level : List (Entry _)) (entry : Entry _) → Mem level engine.levels → Mem entry level →
+    ¬ (entry.literal.variable.index ≡ variable.index))
+
 abbrev pub Unassigned : {count : ℕ} → Engine count → First count → Type 0
 Unassigned engine automatic = Unit
 Unassigned engine malformed = ⊥
-Unassigned engine (override first) =
-  ((entry : Entry _) → Mem entry engine.root → ¬ (entry.literal.variable.index ≡ first.variable.index)) ×
-  ((level : List (Entry _)) (entry : Entry _) → Mem level engine.levels → Mem entry level →
-    ¬ (entry.literal.variable.index ≡ first.variable.index))
+Unassigned engine (override first) = FreeVariable engine first.variable
+
+abbrev pub Unfinished : {count : ℕ} → Engine count → Type 0
+Unfinished {count} engine =
+  Closed engine × ((variable : cnf.Variable count) × FreeVariable engine variable)
+
+abbrev pub Complete : {count : ℕ} → Engine count → Type 0
+Complete {count} engine = (variable : cnf.Variable count) → ¬ FreeVariable engine variable
 
 abbrev pub Guard : {count : ℕ} → State count → Request count → Type 0
 Guard state (search limit _ first) = (0 < limit) × Unassigned state.engine first
@@ -152,16 +162,32 @@ abbrev pub RootPreserved : {count : ℕ} → Engine count → Engine count → T
 RootPreserved before after =
   (extra : List (Entry _)) × (after.root ≡ before.root ++ extra)
 
-pub data Finishes {original : cnf.Formula} (checks : Checks original)
-  (engine : Engine original.variable_count) (budget : Budget) : Outcome original.variable_count → Type 0 where
-  paused : Closed engine → Available budget → Finishes checks engine budget searching
-  exhausted : Closed engine → budget ≡ limited 0 → Finishes checks engine budget unknown
-  checked_model : (model : cnf.Assignment original.variable_count) →
-    Closed engine → cnf.SatisfiesFormula original model → Finishes checks engine budget (sat model)
+-- First settle the engine result. Only an unfinished, conflict-free state can
+-- continue searching. A candidate whose check fails settles as engine_failure.
+pub data Settles {original : cnf.Formula} (checks : Checks original)
+  (engine : Engine original.variable_count) : Outcome original.variable_count → Type 0 where
+  unfinished : Unfinished engine → Settles checks engine searching
+  checked_model : (model : cnf.Assignment original.variable_count) → Complete engine →
+    Closed engine → cnf.SatisfiesFormula original model → Settles checks engine (sat model)
   checked_refutation : (conflict : ℕ) → engine.conflict ≡ some conflict → engine.levels ≡ [] →
     checks.refutation (engine.history ++ [ [] ]) →
-    Finishes checks engine budget (unsat (engine.history ++ [ [] ]))
-  engine_failure : Finishes checks engine budget failed
+    Settles checks engine (unsat (engine.history ++ [ [] ]))
+  engine_failure : Settles checks engine failed
+
+-- A spent budget can interrupt only a result that would continue searching.
+pub data AppliesBudget {count : ℕ} (budget : Budget) : Outcome count → Outcome count → Type 0 where
+  paused : Available budget → AppliesBudget budget searching searching
+  exhausted : budget ≡ limited 0 → AppliesBudget budget searching unknown
+  keep_model : {model : cnf.Assignment count} → AppliesBudget budget (sat model) (sat model)
+  keep_refutation : {trace : Clauses count} → AppliesBudget budget (unsat trace) (unsat trace)
+  keep_failure : AppliesBudget budget failed failed
+
+pub record Finishes {original : cnf.Formula} (checks : Checks original)
+  (engine : Engine original.variable_count) (budget : Budget) (outcome : Outcome original.variable_count) :
+  Type 0 where
+  pub settled : Outcome original.variable_count
+  pub settlement : Settles checks engine settled
+  pub budget_result : AppliesBudget budget settled outcome
 
 abbrev pub next_state : {count : ℕ} → Engine count → Phase → Budget → Outcome count → Work → State count
 next_state engine phase budget outcome work =
