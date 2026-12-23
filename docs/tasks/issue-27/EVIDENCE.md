@@ -2,8 +2,15 @@
 
 [Execution plan v1](https://github.com/ozanerdem/sattle/issues/27#issuecomment-7979347075)
 starts at Sattle revision `8f8ea888f1f0e8243192bdc4a076f8e7f0941006`.
-The repository pins Rattle revision
-`3237c1496bb7566637d2bacf51c67d8c984d4e56`.
+The checked implementation revision is
+`ade5915e5f34a4b7e04cb3616ffe1a5e644f416e`, based on `573ff83d3cccc8cb96c680f4f5beb373be925946`
+with the preprocessing session merged. The repository pins Rattle revision
+`3237c1496bb7566637d2bacf51c67d8c984d4e56`. The Linux verifier ran
+Ubuntu 24.04.5 LTS on amd64 under Rosetta with Bazel 9.3.1. The
+pinned compiler had SHA-256
+`f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0`.
+The external checker had SHA-256
+`5e6196843591ec5e8ca49894d916dcaa60acca85d20a3257ac2ac809c0c98f1b`.
 
 ## Reproduce the checks
 
@@ -24,14 +31,29 @@ python3 -B -m unittest discover -s scripts
 git diff --check
 ```
 
+## Observed results
+
+| Check | Observed result |
+| --- | --- |
+| Session proof | The Bazel target exited 0. It checked both the regular and test-bearing theorems and the typing result. |
+| Working session | `working_test` passed, including the mixed request replays, restart after learning, stop and budget exhaustion. |
+| Refutation and CLI | `proof_check_test` and `sattle_cli_test` passed. The CLI fixtures checked models and replayed refutations with the pinned external checker. |
+| Strategy example | Printed `Strategy examples passed` after the rebase. |
+| Repository checks | README synchronization and all nine Python tests with DRAT-trim passed. The whitespace check passed in the worktree. |
+
+The proof build reused previously verified Rattle dependencies in an
+isolated output directory. All six proof-target files matched the
+worktree in both Linux verification copies. The rebase changed the
+integration base and documentation while preserving those proof files.
+
 ## Negative check
 
 In a disposable copy of the proof source, replace the
 `cnf.SatisfiesFormula original model` premise of
-`Finishes.checked_model` with `Unit`. Keep the theorem and its proof
-unchanged. The proof build should fail when `finished_answer` tries
-to establish that the reported model satisfies the original formula.
-Restore the premise and rerun the proof build.
+`Finishes.checked_model` with `Unit {0}`. Keep the theorem and its proof
+unchanged. The pinned compiler exited 1 in `finished_answer`, where it
+expected satisfaction of the original formula and instead found an
+inhabitant of `Unit {0}`. Restoring the premise made the proof pass.
 
 ## Proof boundary
 
