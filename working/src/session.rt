@@ -33,7 +33,7 @@ impl Work {
     }
 }
 
-/// Counts of candidate clauses checked and clauses added during preprocessing.
+/// Counts of candidate clauses checked and clauses added during a simplification pass.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PreprocessWork {
     pub attempts: u64,
@@ -56,6 +56,8 @@ pub enum SearchError {
     ZeroDecisions,
     ZeroPreprocessBudget,
     PreprocessUnavailable,
+    ZeroInprocessBudget,
+    InprocessUnavailable,
     Vivification(VivifyError),
     InvalidFirstLiteral,
     AssignedFirstLiteral,
@@ -73,6 +75,13 @@ enum Outcome {
     Unknown,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase {
+    BeforeSearch,
+    Preprocessed,
+    AfterSearch,
+}
+
 /// Owns the original formula, the working engine, and any checked candidate.
 pub struct Session {
     original: OriginalFormula,
@@ -80,7 +89,7 @@ pub struct Session {
     outcome: Outcome,
     total: Work,
     requests_left: Option<u64>,
-    can_preprocess: bool,
+    phase: Phase,
     // Every variable below this bound is assigned. Removing levels resets it.
     first_free: u64,
 }
@@ -102,7 +111,7 @@ impl Session {
             outcome: Outcome::Searching,
             total: Work::default(),
             requests_left: request_limit,
-            can_preprocess: true,
+            phase: Phase::BeforeSearch,
             first_free: 1,
         };
         let mut work = Work::default();
@@ -164,17 +173,38 @@ impl Session {
         if self.status() != Status::Searching {
             return Err(SearchError::NotSearching);
         }
-        if !self.can_preprocess {
+        if self.phase != Phase::BeforeSearch {
             return Err(SearchError::PreprocessUnavailable);
         }
         if attempts == 0 {
             return Err(SearchError::ZeroPreprocessBudget);
         }
 
-        self.can_preprocess = false;
+        self.simplify_root(attempts, Phase::Preprocessed)
+    }
+
+    /// Try shorter clauses after accepted search, at conflict-free root closure.
+    /// A strategy above root must restart before calling this method.
+    pub fn inprocess(&mut self, attempts: u64) -> Result<PreprocessWork, SearchError> {
+        if self.status() != Status::Searching {
+            return Err(SearchError::NotSearching);
+        }
+        if self.phase != Phase::AfterSearch {
+            return Err(SearchError::InprocessUnavailable);
+        }
+        if attempts == 0 {
+            return Err(SearchError::ZeroInprocessBudget);
+        }
+
+        self.simplify_root(attempts, Phase::AfterSearch)
+    }
+
+    fn simplify_root(&mut self, attempts: u64, phase: Phase) -> Result<PreprocessWork, SearchError> {
+        self.engine.check_vivify_root(attempts).map_err(SearchError::Vivification)?;
+        self.phase = phase;
         let start = self.engine.trail().cursor();
         let mut work = Work::default();
-        let result = match self.engine.vivify_root(attempts) {
+        let result = match self.engine.vivify_root_validated(attempts) {
             Ok(pass) => self.settle(pass.propagation, &mut work)
                 .map(|()| PreprocessWork { attempts: pass.attempts, additions: pass.additions }),
             Err(error) => {
@@ -211,7 +241,7 @@ impl Session {
         };
 
         let mut work = Work::default();
-        self.can_preprocess = false;
+        self.phase = Phase::AfterSearch;
         let result = self.search_validated(decisions, polarity, first, &mut work);
         self.finish_request(result.map(|()| work), work)
     }

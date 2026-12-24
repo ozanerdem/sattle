@@ -55,7 +55,7 @@ fn new_session(cnf: &[u8], limit: Option<u64>) -> Session {
     Session::load_with_limit(dimacs::decode(cnf.to_vec()).unwrap(), limit).unwrap()
 }
 
-fn boundary_error(session: &Session) -> Option<&'static str> {
+pub(super) fn boundary_error(session: &Session) -> Option<&'static str> {
     let view = session.inspect();
     let trail = session.engine.trail();
     let entries = trail.entries();

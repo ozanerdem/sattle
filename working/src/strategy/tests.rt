@@ -297,3 +297,21 @@ fn identical_policies_with_and_without_preprocessing_check_sat_and_unsat() {
         }
     }
 }
+
+#[test]
+fn strategy_can_restart_and_inprocess_before_resuming_search() {
+    fn simplify<S: SimplifyingSession>(session: &mut S) -> Result<(), SearchError> {
+        assert_eq!(session.inprocess(3), Err(SearchError::InprocessUnavailable));
+        session.search(1, Polarity::Negative, None)?;
+        assert_eq!(session.inspect().level, 1);
+        session.restart()?;
+        assert_eq!(session.inspect().level, 0);
+        assert_eq!(session.inprocess(3)?, PreprocessWork { attempts: 3, additions: 1 });
+        negative_first(session, 1)
+    }
+
+    let input = b"p cnf 4 3\n1 2 3 0\n1 2 -3 0\n4 0\n";
+    let mut session = load(input, 8);
+    assert_eq!(run_strategy(&mut session, |s| simplify(s)).unwrap(), Status::Sat);
+    assert!(dimacs::decode(input.to_vec()).unwrap().check_model(session.model().unwrap()));
+}

@@ -5,10 +5,10 @@ use std::fs::File;
 use std::io::{self, Write};
 
 use dimacs::Literal;
-use working::{Propagator, Session, WorkingDatabase, run_default};
+use working::{Polarity, Propagator, Session, WorkingDatabase, run_default};
 
 fn run() -> Result<(), &'static str> {
-    let usage = "usage: proof_fixture FORMULA.cnf [1|preprocess|search]";
+    let usage = "usage: proof_fixture FORMULA.cnf [1|preprocess|inprocess|search]";
     let mut args = env::args_os().skip(1);
     let path = args.next().ok_or(usage)?;
     let mode = args.next();
@@ -23,7 +23,15 @@ fn run() -> Result<(), &'static str> {
     let output_error = |_| "could not write refutation";
     let session;
     let engine_trace;
-    let trace = if mode == Some(b"preprocess") || mode == Some(b"search") {
+    let trace = if mode == Some(b"inprocess") {
+        let mut loaded = Session::load_with_limit(original, Some(4)).map_err(|_| "could not load session")?;
+        loaded.search(1, Polarity::Positive, Some(1)).map_err(|_| "search failed")?;
+        loaded.search(1, Polarity::Positive, Some(6)).map_err(|_| "search failed")?;
+        loaded.restart().map_err(|_| "restart failed")?;
+        loaded.inprocess(3).map_err(|_| "inprocessing failed")?;
+        session = loaded;
+        session.refutation().ok_or("could not produce refutation")?
+    } else if mode == Some(b"preprocess") || mode == Some(b"search") {
         let mut loaded = Session::load(original).map_err(|_| "could not load session")?;
         if mode == Some(b"preprocess") {
             loaded.preprocess(1).map_err(|_| "preprocessing failed")?;

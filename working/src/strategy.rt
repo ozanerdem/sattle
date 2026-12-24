@@ -17,6 +17,11 @@ pub trait PreprocessingSession: StrategySession {
     fn preprocess(&mut self, attempts: u64) -> Result<PreprocessWork, SearchError>;
 }
 
+/// Simplification between searches at root propagation closure.
+pub trait SimplifyingSession: PreprocessingSession {
+    fn inprocess(&mut self, attempts: u64) -> Result<PreprocessWork, SearchError>;
+}
+
 /// A policy's borrow of the loaded session. Only its checked operations
 /// are exposed while the host retains ownership of the session.
 pub struct StrategyAccess<'a> {
@@ -54,6 +59,12 @@ impl StrategySession for StrategyAccess<'_> {
 impl PreprocessingSession for StrategyAccess<'_> {
     fn preprocess(&mut self, attempts: u64) -> Result<PreprocessWork, SearchError> {
         self.session.preprocess(attempts)
+    }
+}
+
+impl SimplifyingSession for StrategyAccess<'_> {
+    fn inprocess(&mut self, attempts: u64) -> Result<PreprocessWork, SearchError> {
+        self.session.inprocess(attempts)
     }
 }
 
