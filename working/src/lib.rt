@@ -11,7 +11,7 @@ mod session;
 pub use session::{Polarity, PreprocessWork, SearchError, Session, Status, View, Work};
 
 mod strategy;
-pub use strategy::{PreprocessingSession, StrategyAccess, StrategySession, negative_first, positive_restart, run_default, run_strategy};
+pub use strategy::{PreprocessingSession, SimplifyingSession, StrategyAccess, StrategySession, negative_first, positive_restart, run_default, run_strategy};
 
 /// Stable index in this database. Deductions append clauses.
 pub type ClauseId = usize;
@@ -233,6 +233,11 @@ impl Propagator {
     /// Settle each addition before stopping. If a later RUP check exhausts its
     /// workspace, earlier additions and their settled propagation survive.
     pub fn vivify_root(&mut self, budget: u64) -> Result<Vivification, VivifyError> {
+        self.check_vivify_root(budget)?;
+        self.vivify_root_validated(budget)
+    }
+
+    fn check_vivify_root(&self, budget: u64) -> Result<(), VivifyError> {
         if budget == 0 {
             return Err(VivifyError::ZeroBudget);
         }
@@ -245,7 +250,10 @@ impl Propagator {
         if self.trail.next_pending().is_some() {
             return Err(VivifyError::PendingPropagation);
         }
+        Ok(())
+    }
 
+    fn vivify_root_validated(&mut self, budget: u64) -> Result<Vivification, VivifyError> {
         let mut attempts = 0;
         let mut additions = 0;
         let mut watch_visits: usize = 0;

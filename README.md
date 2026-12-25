@@ -107,7 +107,9 @@ The working library implements both policies over
 policy a handle to those operations. The
 [standalone example](examples/strategies/src/main.rt) calls its scripted
 trait `Session` and uses script-specific errors. It illustrates
-preprocessing before search and a proposed inprocessing policy. After [bootstrapping Rattle](#build-and-run-sattle), run
+preprocessing before search and an adaptive policy that uses the
+inprocessing request. The working session exposes both requests. After
+[bootstrapping Rattle](#build-and-run-sattle), run
 
 ```sh
 bazel run --jobs=1 //examples/strategies:strategies
@@ -251,8 +253,16 @@ pub fn preprocess_then_search<S: PreprocessingSession>(
 ```
 <!-- readme:end preprocess -->
 
-The [planned inprocessing request](docs/tasks.md#preprocessing-and-inprocessing)
-would reuse the pass between searches. The scripted adaptive example
+Call `Session::inprocess` or import
+[`SimplifyingSession`](working/src/strategy.rt) to reuse the pass between
+searches. At least one accepted search must have run, and the session
+must still be searching at level zero with propagation complete. Above
+root, call `restart()` and check the status before requesting a pass.
+Each pass uses one host request, even if it adds nothing. Repeated
+passes are allowed and retain earlier clauses and their proof order.
+See the [inprocessing walkthrough](docs/tasks/issue-32/WALKTHROUGH.md).
+
+The scripted adaptive example
 gives preprocessing 100 attempts. If it adds a clause,
 the strategy tries up to 50 more candidates after a search with conflicts.
 It returns to level zero first. A pass that adds nothing disables further
@@ -424,7 +434,11 @@ then run `python3 scripts/check_readme.py --write`. Follow the
   propagation and keeps accepted additions in proof order.
 - **Implemented** — [A strategy request for preprocessing](docs/tasks/issue-30/WALKTHROUGH.md).
   A strategy can try one bounded pass before search and inspect its settled result.
-- **Planned** — [Inprocessing between searches](https://github.com/ozanerdem/sattle/issues/31).
+- **Implemented** — [Bounded inprocessing between searches](docs/tasks/issue-32/WALKTHROUGH.md).
+  A strategy can run repeated passes at root after search. The tests
+  check rejected calls, resumption after a pass and refutations with
+  clauses from both search and inprocessing.
+- **Planned** — [Comparison of inprocessing schedules](https://github.com/ozanerdem/sattle/issues/33).
 - **Implemented** — A pinned Rattle toolchain and a
   [CLI for one DIMACS formula](docs/tasks/issue-19/WALKTHROUGH.md).
   SAT and UNSAT output include evidence accepted by the standalone checker.

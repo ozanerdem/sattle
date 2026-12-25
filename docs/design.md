@@ -215,6 +215,9 @@ A policy can choose each request from earlier observations. It can
 also restart indefinitely or keep computing between calls. The
 [proof boundary](tasks/issue-27/EVIDENCE.md) lists the obligations
 that remain for the concrete engine and host.
+The [inprocessing tests](tasks/issue-32/EVIDENCE.md) exercise the
+concrete phase guards, restart and retained proof history. The abstract
+theorem continues to require the concrete engine's transition invariants.
 
 ## Writing strategies in Rattle
 
@@ -271,6 +274,7 @@ propagation and checks any model or refutation it reaches.
 | `status()`, `inspect()` | Any initialized session | Return status, level, assigned count, cumulative work and whether search is available. |
 | `value(variable)` | Any initialized session | Look up a variable from the original range. `Some(None)` means it is free and `None` means the index is outside that range. |
 | `preprocess(attempts)` | Searching session at root before any accepted search or preprocessing request, with a positive budget | Check up to that many shorter clauses, settle root implications and any conclusion, and return attempt and addition counts. |
+| `inprocess(attempts)` | Searching session after an accepted search, at conflict-free root propagation closure, with a positive budget | Run the same bounded pass, settle root implications and any conclusion, and return counts for this call. |
 | `search(decisions, polarity, first)` | Searching session and positive decision limit | Continue from the current trail for at most that many new decisions. An optional signed first literal must be in range and unassigned. Each other decision uses the lowest free variable and the requested polarity. |
 | `restart()` | Searching session above level zero | Drop all positive levels. Keep root implications, their reasons and learned clauses in derivation order. Settle propagation and return the work for this request. |
 | `stop()` | Searching session at any level | Set `Status::Unknown` with zero additional work. Keep the engine state available for inspection. |
@@ -279,26 +283,31 @@ propagation and checks any model or refutation it reaches.
 At level zero, `restart()` returns `RestartAtRoot` while the session
 is searching. Preprocessing returns `ZeroPreprocessBudget` for a zero
 budget in an eligible session, and `PreprocessUnavailable` after a pass
-or accepted search. After SAT, UNSAT, UNKNOWN or failure, search,
-restart, preprocessing and stop return `NotSearching`. Rejected requests leave the trail, watches,
-learned clauses, candidate and counters intact. Inspection remains
+or accepted search. Inprocessing returns `InprocessUnavailable` before
+the first accepted search. After search, a zero budget returns
+`ZeroInprocessBudget`. With a positive budget, an unsafe engine state
+returns `Vivification(AboveRoot)`, `Vivification(UnresolvedConflict)` or
+`Vivification(PendingPropagation)` as appropriate.
+After SAT, UNSAT, UNKNOWN or failure, search, restart, preprocessing,
+inprocessing and stop return `NotSearching`. Rejected requests leave
+the trail, watches, learned clauses, candidate and counters intact. Inspection remains
 available after every outcome. The [abstract rules](../session_contract/proofs/Session.antt)
 require the same state at return for a rejected request.
 
 Each successful search or restart returns its own counts of decisions,
 conflicts, learned clauses and fully processed trail entries. The session
 adds these counts to its cumulative totals, along with propagation and
-conflict counts from load and preprocessing. Preprocessing reports its
-clause additions separately from the clauses learned during search. The counters saturate at
-the maximum `u64` value.
+conflict counts from load and both simplification requests. Each pass
+reports its clause additions separately from the clauses learned during
+search. The counters saturate at the maximum `u64` value.
 
 A decision limit controls branching only. Finish conflict analysis,
 backtracking, assertion and any further propagation before returning.
 A total model checked against the original formula or a root refutation
 that passes replay takes precedence over budget exhaustion. These are
 internal candidates for the host to certify. If the engine or a check
-fails during search, restart or preprocessing, the call returns an error and the session reports
-`Failed` with search disabled. A session that reaches the decision limit at
+fails during search, restart or a simplification pass, the call returns
+an error and the session reports `Failed` with search disabled. A session that reaches the decision limit at
 propagation closure while still searching can resume from its current trail
 and learned clauses.
 
@@ -309,7 +318,7 @@ variable released by the restart. See the
 [restart and stop walkthrough](tasks/issue-17/WALKTHROUGH.md) for the
 tested request sequences and replayed refutation.
 
-The session counts each accepted search, restart or preprocessing pass
+The session counts each accepted search, restart or simplification pass
 against the host request limit. Reads, rejected requests and stopping consume no requests.
 The session settles each accepted request before applying the limit, so
 SAT, UNSAT and engine failure take precedence over UNKNOWN. A restart
@@ -340,9 +349,13 @@ The session exposes `preprocess(attempts)` to strategies through
 preprocessing window for the lifetime of the session. A strategy
 checks the status after the pass before choosing whether to search.
 
-The proposed `inprocess(attempts)` request would allow repeated passes
-after search at level zero with propagation complete. Above root, the
-strategy would explicitly restart and check its status before calling it.
+The session exposes `inprocess(attempts)` through `SimplifyingSession`,
+which also supplies preprocessing. After the first accepted search,
+the strategy can request repeated passes at level zero with propagation
+complete. Above root, the strategy explicitly restarts and checks its
+status before calling it. A backjump to level zero during search also
+permits a pass. An unproductive pass leaves search available if the
+host request limit allows it.
 
 The engine pass requires decision level zero, propagation closure, no
 conflict, and a positive budget. It skips candidates whose literals already
@@ -360,9 +373,12 @@ capture the phase and request budget for both passes.
 Keep earlier clauses, stable identifiers, root reasons, learned clauses
 and proof order. The shorter clause makes the longer one redundant.
 Keeping both preserves the original models and avoids invalidating live
-reasons. Test watch consistency and the propagation cursor before resuming.
-Check final evidence against the original input. Variable elimination and
-clause deletion remain separate future work.
+reasons. The [inprocessing fixtures](tasks/issue-32/EVIDENCE.md) check
+watch consistency and the propagation cursor before resuming search.
+They check models and replay refutations against the original input,
+including a trace containing clauses from both conflict analysis and
+inprocessing. Variable elimination and clause deletion remain separate
+future work.
 
 ## Engine invariants
 
@@ -470,7 +486,7 @@ earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) fo
 | E. Expose the solver CLI | D, standalone checker | The [executable tests](tasks/issue-20/EVIDENCE.md) exercise SAT, UNSAT, UNKNOWN and errors with both strategies. They evaluate models against the original clauses, replay refutations with DRAT-trim and check that checker failures leave stdout empty. The [README](../README.md#build-and-run-sattle) gives the invocation and exit codes. |
 | F. Exercise strategy interactions | D, standalone checker | The [two-variable matrix](tasks/issue-21/EVIDENCE.md) compares both strategies with truth tables on all 256 subsets of the eight unit and binary clauses and checks every certificate. The [seeded replay tests](tasks/issue-22/EVIDENCE.md) exercise invalid requests and terminal inspection, and preserve an injected mismatch while removing clauses and calls. |
 | G. Simplify before search | First release | [Engine fixtures](tasks/issue-29/EVIDENCE.md) replay each addition and compare the original and augmented formulas by truth table. The [session fixtures](tasks/issue-30/EVIDENCE.md) compare runs of one policy with and without preprocessing and validate their conclusions against the original inputs. |
-| H. Simplify between searches | G | Compare fixed and adaptive schedules through the same session methods. Check restart safety and proof continuity. |
+| H. Simplify between searches | G | The [inprocessing fixtures](tasks/issue-32/EVIDENCE.md) check repeated passes, rejected calls, restart safety and proof continuity. Comparing fixed and adaptive schedules through the same session methods remains planned. |
 
 For F, save the CNF and request trace for any mismatch. Check a stopped
 run for safe interruption separately from completed answers. For future

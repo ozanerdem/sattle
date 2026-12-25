@@ -43,17 +43,17 @@ request budget, work counters, and outcome.
 | Stop | End an unfinished session with UNKNOWN. Keep the state available for inspection without spending another host request. |
 | Accepted request with engine failure | Disable further search and expose no model or refutation. The contract requires that the engine state exposed after failure still satisfy its invariants. |
 
-The host budget counts accepted search, restart, and preprocessing
-requests. The proposed inprocessing rule also spends one request per
-accepted pass. The decision limit for a search slice is separate. The engine first settles
-the operation as unfinished, SAT, UNSAT, or failed. An unfinished result
+The host budget counts accepted search, restart, preprocessing and
+inprocessing requests. The decision limit for a search slice is separate.
+The engine first settles the operation as unfinished, SAT, UNSAT, or failed. An unfinished result
 requires propagation closure, no pending conflict, and an unassigned
 declared variable. The host budget can turn only that result into
 UNKNOWN. The other results survive even on the final allowed request.
 
 The [preprocessing request](../issue-30/WALKTHROUGH.md) is available
-once, before search. The proposed inprocessing request is available after search has begun,
-including after a restart. Both require a live session at level zero
+once, before search. The [inprocessing request](../issue-32/WALKTHROUGH.md)
+is available after search has begun, including after a restart. Both
+require a live session at level zero
 with propagation finished and a positive attempt budget. These
 requests also have a separate limit on clause checks. A shorter clause must come
 from an existing clause by removing literals. The contract requires

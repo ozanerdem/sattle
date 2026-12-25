@@ -118,7 +118,7 @@ H depends on G. Its tasks inherit that prerequisite.
 
 | Task | Blocked by | Acceptance evidence |
 | --- | --- | --- |
-| H1 [#32](https://github.com/ozanerdem/sattle/issues/32) Expose `inprocess` | Inherited | Reject unsafe calls without mutation. Check root reasons, watches, cursor, learned clauses and proof continuity after restart and repeated passes. |
+| H1 [#32](https://github.com/ozanerdem/sattle/issues/32) Expose `inprocess` | Inherited | [Session fixtures](tasks/issue-32/EVIDENCE.md) check rejection without mutation, root reasons, watches, cursor, learned clauses and proof continuity after restart and repeated passes. |
 | H2 [#33](https://github.com/ozanerdem/sattle/issues/33) Compare schedules | H1 | Replay fixed and conflict-triggered schedules with matched inputs, limits and seeds. Record calls and effects, including a pass that adds nothing. Check models and proofs independently. |
 
 ## What remains to prove about search and strategies?

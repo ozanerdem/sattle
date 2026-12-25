@@ -96,7 +96,7 @@ struct Snapshot {
     original: Vec<u8>,
     first_free: u64,
     requests_left: Option<u64>,
-    can_preprocess: bool,
+    phase: Phase,
     entries: Vec<(i64, usize, Option<usize>)>,
     levels: Vec<usize>,
     positions: HashMap<u64, usize>,
@@ -118,7 +118,7 @@ fn snapshot(session: &Session) -> Snapshot {
         original: session.original.bytes().to_vec(),
         first_free: session.first_free,
         requests_left: session.requests_left,
-        can_preprocess: session.can_preprocess,
+        phase: session.phase,
         entries: trail.entries().iter().map(|entry| {
             (signed_literal(&entry.literal), entry.level, entry.reason)
         }).collect(),
@@ -170,6 +170,8 @@ fn assert_rejects_after_terminal(session: &mut Session) {
     assert_eq!(session.stop(), Err(SearchError::NotSearching));
     assert_eq!(snapshot(session), before);
     assert_eq!(session.preprocess(1), Err(SearchError::NotSearching));
+    assert_eq!(snapshot(session), before);
+    assert_eq!(session.inprocess(1), Err(SearchError::NotSearching));
     assert_eq!(snapshot(session), before);
 }
 
@@ -399,5 +401,173 @@ fn unfinished_preprocessing_consumes_the_last_request() {
     assert_eq!(session.preprocess(3), Ok(PreprocessWork { attempts: 3, additions: 1 }));
     assert_eq!(session.status(), Status::Unknown);
     assert_eq!(snapshot(&session).clauses.last().unwrap(), &vec![1, 2]);
+    assert_rejects_after_terminal(&mut session);
+}
+
+const INPROCESS_BINARY: &[u8] = b"p cnf 6 5\n-1 2 0\n-1 -2 0\n3 4 5 0\n3 4 -5 0\n6 0\n";
+const INPROCESS_SAT: &[u8] = b"p cnf 4 6\n-1 2 0\n-1 -2 0\n1 2 0\n3 4 0\n3 -4 0\n-3 4 0\n";
+const INPROCESS_UNSAT: &[u8] = b"p cnf 6 6\n-1 2 0\n-1 -2 0\n3 4 0\n3 -4 0\n-3 5 0\n-3 -5 0\n";
+
+fn assert_inprocess_rejected(session: &mut Session, attempts: u64, error: SearchError) {
+    let before = snapshot(session);
+    assert_eq!(session.inprocess(attempts), Err(error));
+    assert_eq!(snapshot(session), before);
+}
+
+#[test]
+fn inprocessing_rejections_preserve_phase_and_budget() {
+    let original = dimacs::decode(PREPROCESS_BINARY.to_vec()).unwrap();
+    let mut session = Session::load_with_limit(original, Some(6)).unwrap();
+    assert_inprocess_rejected(&mut session, 1, SearchError::InprocessUnavailable);
+    assert_eq!(session.search(0, Polarity::Negative, None), Err(SearchError::ZeroDecisions));
+    assert_inprocess_rejected(&mut session, 1, SearchError::InprocessUnavailable);
+    session.preprocess(2).unwrap();
+    assert_inprocess_rejected(&mut session, 1, SearchError::InprocessUnavailable);
+
+    session.search(1, Polarity::Negative, None).unwrap();
+    assert_inprocess_rejected(&mut session, 1, SearchError::Vivification(VivifyError::AboveRoot));
+    session.restart().unwrap();
+    assert_inprocess_rejected(&mut session, 0, SearchError::ZeroInprocessBudget);
+    assert_eq!(session.requests_left, Some(3));
+    assert_eq!(session.inprocess(3), Ok(PreprocessWork { attempts: 3, additions: 1 }));
+    assert_eq!(session.requests_left, Some(2));
+    let before = snapshot(&session);
+    assert_eq!(session.preprocess(1), Err(SearchError::PreprocessUnavailable));
+    assert_eq!(snapshot(&session), before);
+}
+
+#[test]
+fn inprocessing_rejects_unsettled_root_states() {
+    let mut session = load(b"p cnf 3 4\n1 2 0\n1 -2 0\n-1 2 0\n-1 -2 0\n");
+    session.search(1, Polarity::Positive, Some(3)).unwrap();
+    session.restart().unwrap();
+    // Drive the private engine to the intermediate states that search normally settles.
+    session.engine.decide(Literal { variable: 1, negative: false }).unwrap();
+    assert!(session.engine.propagate().conflict.is_some());
+    session.engine.learn_from_conflict().unwrap();
+    assert!(session.engine.trail().next_pending().is_some());
+    assert_inprocess_rejected(&mut session, 1, SearchError::Vivification(VivifyError::PendingPropagation));
+    assert!(session.engine.propagate().conflict.is_some());
+    assert_inprocess_rejected(&mut session, 1, SearchError::Vivification(VivifyError::UnresolvedConflict));
+}
+
+fn assert_watch_consistency(state: &Snapshot) {
+    assert_eq!(state.watch_positions.len(), state.clauses.len());
+    let mut watch_count = 0;
+    for (id, clause) in state.clauses.iter().enumerate() {
+        if clause.len() < 2 {
+            continue;
+        }
+        let positions = state.watch_positions[id];
+        assert_ne!(positions[0], positions[1]);
+        for (slot, position) in positions.iter().enumerate() {
+            let literal = clause[*position];
+            let watches = state.watches.get(&literal).unwrap();
+            assert_eq!(watches.iter().filter(|watch| **watch == (id, slot)).count(), 1);
+            watch_count += 1;
+        }
+    }
+    assert_eq!(state.watches.values().map(|watches| watches.len()).sum::<usize>(), watch_count);
+}
+
+#[test]
+fn repeated_inprocessing_after_restart_preserves_root_and_supports_search() {
+    let mut session = load(INPROCESS_BINARY);
+    session.search(1, Polarity::Positive, Some(1)).unwrap();
+    let learned = snapshot(&session);
+    assert_eq!(learned.entries, vec![(6, 0, Some(4)), (-1, 0, Some(5))]);
+    assert_eq!(learned.clauses[5], vec![-1]);
+    session.search(1, Polarity::Negative, Some(-2)).unwrap();
+    session.restart().unwrap();
+    let restarted = snapshot(&session);
+    assert_eq!(restarted.entries, learned.entries);
+    assert_eq!(restarted.clauses, learned.clauses);
+    assert_watch_consistency(&restarted);
+    assert_eq!(replay::boundary_error(&session), None);
+
+    assert_eq!(session.inprocess(1), Ok(PreprocessWork { attempts: 1, additions: 0 }));
+    assert_eq!(snapshot(&session), restarted);
+    assert_eq!(session.inprocess(5), Ok(PreprocessWork { attempts: 5, additions: 1 }));
+    let shortened = snapshot(&session);
+    assert_eq!(shortened.clauses.len(), restarted.clauses.len() + 1);
+    assert!(shortened.clauses.starts_with(&restarted.clauses));
+    assert_eq!(shortened.clauses[6], vec![3, 4]);
+    assert_eq!(shortened.entries, restarted.entries);
+    assert_eq!(shortened.cursor, restarted.cursor);
+    assert_eq!(shortened.view.total, restarted.view.total);
+    assert_eq!(&shortened.watch_positions[..6], restarted.watch_positions.as_slice());
+    assert_watch_consistency(&shortened);
+    assert_eq!(replay::boundary_error(&session), None);
+
+    let pass = session.inprocess(100).unwrap();
+    assert!(pass.attempts > 0);
+    assert_eq!(pass.additions, 0);
+    assert_eq!(snapshot(&session), shortened);
+    session.search(1, Polarity::Negative, Some(-3)).unwrap();
+    let after = snapshot(&session);
+    assert!(after.entries.starts_with(&shortened.entries));
+    assert_eq!(&after.entries[2..], &[(-3, 1, None), (4, 1, Some(6))]);
+    assert_watch_consistency(&after);
+    assert_eq!(replay::boundary_error(&session), None);
+    session.search(6, Polarity::Negative, None).unwrap();
+    assert_eq!(session.status(), Status::Sat);
+    assert!(session.original.check_model(session.model().unwrap()));
+}
+
+#[test]
+fn inprocessing_concludes_sat_after_backjump_on_the_last_request() {
+    let original = dimacs::decode(INPROCESS_SAT.to_vec()).unwrap();
+    let mut session = Session::load_with_limit(original, Some(2)).unwrap();
+    session.search(1, Polarity::Positive, Some(1)).unwrap();
+    let root = snapshot(&session);
+    assert_eq!(root.view.level, 0);
+    assert_eq!(root.entries, vec![(-1, 0, Some(6)), (2, 0, Some(2))]);
+    assert_eq!(session.inprocess(4), Ok(PreprocessWork { attempts: 4, additions: 2 }));
+    assert_eq!(session.status(), Status::Sat);
+    assert_eq!(session.requests_left, Some(0));
+    assert_eq!(session.inspect().total, Work { propagations: root.view.total.propagations + 2, ..root.view.total });
+    assert!(session.original.check_model(session.model().unwrap()));
+    assert!(snapshot(&session).entries.starts_with(&root.entries));
+    assert_eq!(replay::boundary_error(&session), None);
+    assert_rejects_after_terminal(&mut session);
+}
+
+#[test]
+fn inprocessing_refutes_in_derivation_order_after_restart_at_the_limit() {
+    let original = dimacs::decode(INPROCESS_UNSAT.to_vec()).unwrap();
+    let mut session = Session::load_with_limit(original, Some(4)).unwrap();
+    session.search(1, Polarity::Positive, Some(1)).unwrap();
+    session.search(1, Polarity::Positive, Some(6)).unwrap();
+    session.restart().unwrap();
+    let root = snapshot(&session);
+    assert_eq!(root.entries, vec![(-1, 0, Some(6))]);
+    assert_eq!(session.inprocess(3), Ok(PreprocessWork { attempts: 3, additions: 1 }));
+    assert_eq!(session.status(), Status::Unsat);
+    assert_eq!(session.requests_left, Some(0));
+    let after = snapshot(&session);
+    assert_eq!(after.view.total, Work {
+        propagations: root.view.total.propagations + (after.cursor - root.cursor) as u64,
+        conflicts: root.view.total.conflicts + 1,
+        ..root.view.total
+    });
+    assert!(after.entries.starts_with(&root.entries));
+    assert!(after.clauses.starts_with(&root.clauses));
+    assert_eq!(trace(&session), Some(vec![vec![-1], vec![4], vec![]]));
+    assert_watch_consistency(&after);
+    assert_eq!(replay::boundary_error(&session), None);
+    assert_rejects_after_terminal(&mut session);
+}
+
+#[test]
+fn unfinished_inprocessing_spends_one_request_even_without_additions() {
+    let original = dimacs::decode(INPROCESS_BINARY.to_vec()).unwrap();
+    let mut session = Session::load_with_limit(original, Some(2)).unwrap();
+    session.search(1, Polarity::Positive, Some(1)).unwrap();
+    let mut expected = snapshot(&session);
+    assert_eq!(session.inprocess(1), Ok(PreprocessWork { attempts: 1, additions: 0 }));
+    expected.requests_left = Some(0);
+    expected.view.status = Status::Unknown;
+    expected.view.can_search = false;
+    assert_eq!(snapshot(&session), expected);
     assert_rejects_after_terminal(&mut session);
 }
