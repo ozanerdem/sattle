@@ -4,23 +4,96 @@ use std::env;
 use std::fs::File;
 use std::io::{self, Write};
 
-use working::{Session, Status, negative_first, positive_restart, run_strategy};
+use working::{Polarity, PreprocessWork, PreprocessingSession, SearchError, Session,
+    SimplifyingSession, Status, StrategySession, View, Work, conflict_inprocessing,
+    fixed_inprocessing, negative_first, positive_restart, run_strategy};
+
+// Keep trace output separate from the candidate consumed by the checker.
+struct RecordingSession<'a, S> {
+    session: &'a mut S,
+}
+
+impl<S: StrategySession> RecordingSession<'_, S> {
+    fn record(&self, call: &str, budget: u64, before: View, attempts: u64, additions: u64) {
+        let after = self.inspect();
+        eprintln!("{} {} {} {} {} {} {} {} {} {} {:?}", call, budget,
+            after.total.decisions - before.total.decisions,
+            after.total.propagations - before.total.propagations,
+            after.total.conflicts - before.total.conflicts,
+            after.total.learned - before.total.learned,
+            attempts, additions, before.level, after.level, after.status);
+    }
+}
+
+impl<S: StrategySession> StrategySession for RecordingSession<'_, S> {
+    fn status(&self) -> Status { self.session.status() }
+    fn inspect(&self) -> View { self.session.inspect() }
+    fn value(&self, variable: u64) -> Option<Option<bool>> { self.session.value(variable) }
+    fn search(&mut self, decisions: u64, polarity: Polarity, first: Option<i32>) -> Result<Work, SearchError> {
+        assert_eq!(polarity, Polarity::Positive);
+        assert_eq!(first, None);
+        let before = self.inspect();
+        let work = self.session.search(decisions, polarity, first)?;
+        self.record("search", decisions, before, 0, 0);
+        Ok(work)
+    }
+    fn restart(&mut self) -> Result<Work, SearchError> {
+        let before = self.inspect();
+        let work = self.session.restart()?;
+        self.record("restart", 0, before, 0, 0);
+        Ok(work)
+    }
+    fn stop(&mut self) -> Result<(), SearchError> { self.session.stop() }
+}
+
+impl<S: PreprocessingSession> PreprocessingSession for RecordingSession<'_, S> {
+    fn preprocess(&mut self, attempts: u64) -> Result<PreprocessWork, SearchError> {
+        let before = self.inspect();
+        let work = self.session.preprocess(attempts)?;
+        self.record("preprocess", attempts, before, work.attempts, work.additions);
+        Ok(work)
+    }
+}
+
+impl<S: SimplifyingSession> SimplifyingSession for RecordingSession<'_, S> {
+    fn inprocess(&mut self, attempts: u64) -> Result<PreprocessWork, SearchError> {
+        let before = self.inspect();
+        let work = self.session.inprocess(attempts)?;
+        self.record("inprocess", attempts, before, work.attempts, work.additions);
+        Ok(work)
+    }
+}
 
 fn run() -> Result<(), &'static str> {
-    let usage = "usage: session_candidate FORMULA.cnf negative|positive-restart";
+    let usage = "usage: session_candidate FORMULA.cnf negative|positive-restart|fixed-inprocessing|conflict-inprocessing [LIMIT SLICE ATTEMPTS]";
     let mut args = env::args_os().skip(1);
     let path = args.next().ok_or(usage)?;
     let policy = args.next().ok_or(usage)?;
+    let schedule = matches!(policy.as_os_str().as_encoded_bytes(), b"fixed-inprocessing" | b"conflict-inprocessing");
+    let (limit, slice, attempts) = if schedule {
+        let mut number = || -> Result<u64, &'static str> {
+            args.next().ok_or(usage)?.to_str().ok_or(usage)?.parse().map_err(|_| usage)
+        };
+        (number()?, number()?, number()?)
+    } else {
+        (64, 1, 8)
+    };
     if args.next().is_some() {
         return Err(usage);
     }
 
     let mut file = File::open(path).map_err(|_| "could not open formula")?;
     let original = dimacs::load(&mut file).map_err(|_| "could not read formula")?;
-    let mut session = Session::load_with_limit(original, Some(64)).map_err(|_| "session load failed")?;
+    let mut session = Session::load_with_limit(original, Some(limit)).map_err(|_| "session load failed")?;
     let status = match policy.as_os_str().as_encoded_bytes() {
         b"negative" => run_strategy(&mut session, |access| negative_first(access, 1)),
         b"positive-restart" => run_strategy(&mut session, |access| positive_restart(access, 1)),
+        b"fixed-inprocessing" => run_strategy(&mut session, |access| {
+            fixed_inprocessing(&mut RecordingSession { session: access }, slice, attempts)
+        }),
+        b"conflict-inprocessing" => run_strategy(&mut session, |access| {
+            conflict_inprocessing(&mut RecordingSession { session: access }, slice, attempts)
+        }),
         _ => return Err(usage),
     }.map_err(|_| "strategy failed")?;
 

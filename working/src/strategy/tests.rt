@@ -11,6 +11,7 @@ fn load(input: &[u8], limit: u64) -> Session {
 enum Request {
     Search(u64, Polarity),
     Restart,
+    Inprocess(u64),
 }
 
 struct Step {
@@ -18,6 +19,7 @@ struct Step {
     work: Work,
     view: View,
     values: [Option<bool>; 3],
+    pass: Option<PreprocessWork>,
 }
 
 struct RecordingSession<'a, S> {
@@ -32,7 +34,30 @@ impl<S: StrategySession> RecordingSession<'_, S> {
             work,
             view: self.inspect(),
             values: [self.value(1).unwrap(), self.value(2).unwrap(), self.value(3).unwrap()],
+            pass: None,
         });
+    }
+}
+
+impl<S: PreprocessingSession> PreprocessingSession for RecordingSession<'_, S> {
+    fn preprocess(&mut self, attempts: u64) -> Result<PreprocessWork, SearchError> {
+        self.session.preprocess(attempts)
+    }
+}
+
+impl<S: SimplifyingSession> SimplifyingSession for RecordingSession<'_, S> {
+    fn inprocess(&mut self, attempts: u64) -> Result<PreprocessWork, SearchError> {
+        let before = self.inspect().total;
+        let pass = self.session.inprocess(attempts)?;
+        let after = self.inspect().total;
+        self.record(Request::Inprocess(attempts), Work {
+            decisions: after.decisions - before.decisions,
+            propagations: after.propagations - before.propagations,
+            conflicts: after.conflicts - before.conflicts,
+            learned: after.learned - before.learned,
+        });
+        self.steps.last_mut().unwrap().pass = Some(pass);
+        Ok(pass)
     }
 }
 
@@ -313,5 +338,54 @@ fn strategy_can_restart_and_inprocess_before_resuming_search() {
     let input = b"p cnf 4 3\n1 2 3 0\n1 2 -3 0\n4 0\n";
     let mut session = load(input, 8);
     assert_eq!(run_strategy(&mut session, |s| simplify(s)).unwrap(), Status::Sat);
+    assert!(dimacs::decode(input.to_vec()).unwrap().check_model(session.model().unwrap()));
+}
+
+#[test]
+fn fixed_schedule_restarts_and_repeats_after_a_pass_that_adds_nothing() {
+    let mut session = load(b"p cnf 3 1\n1 2 0\n", 8);
+    let mut steps = Vec::new();
+    let status = run_strategy(&mut session, |access| {
+        let mut recording = RecordingSession { session: access, steps: Vec::new() };
+        fixed_inprocessing(&mut recording, 1, 8)?;
+        steps = recording.steps;
+        Ok(())
+    }).unwrap();
+    let cycle = [Request::Search(1, Polarity::Positive), Request::Search(1, Polarity::Positive),
+        Request::Restart, Request::Inprocess(8)];
+    assert_eq!(steps.iter().map(|step| step.request).collect::<Vec<_>>(), [cycle, cycle].concat());
+    for index in [3, 7] {
+        assert_eq!(steps[index].pass, Some(PreprocessWork { attempts: 2, additions: 0 }));
+        assert_eq!(steps[index].work, Work::default());
+        assert_eq!(steps[index].view.level, 0);
+    }
+    assert_eq!(status, Status::Unknown);
+    assert_eq!(session.model(), None);
+    assert!(session.refutation().is_none());
+}
+
+#[test]
+fn conflict_schedule_finishes_on_the_last_pass_and_validates_budgets() {
+    let input = b"p cnf 4 6\n-1 2 0\n-1 -2 0\n1 2 0\n3 4 0\n3 -4 0\n-3 4 0\n";
+    let mut session = load(input, 2);
+    let initial = session.inspect();
+    assert_eq!(run_strategy(&mut session, |s| fixed_inprocessing(s, 0, 8)), Err(SearchError::ZeroDecisions));
+    assert_eq!(run_strategy(&mut session, |s| conflict_inprocessing(s, 1, 0)), Err(SearchError::ZeroInprocessBudget));
+    assert_eq!(session.inspect(), initial);
+    let mut steps = Vec::new();
+    let status = run_strategy(&mut session, |access| {
+        let mut recording = RecordingSession { session: access, steps: Vec::new() };
+        conflict_inprocessing(&mut recording, 1, 8)?;
+        steps = recording.steps;
+        Ok(())
+    }).unwrap();
+    assert_eq!(steps.len(), 2);
+    assert_eq!(steps[0].request, Request::Search(1, Polarity::Positive));
+    assert_eq!(steps[0].work.conflicts, 1);
+    assert_eq!(steps[0].view.level, 0);
+    assert_eq!(steps[1].request, Request::Inprocess(8));
+    assert!(steps[1].pass.unwrap().additions > 0);
+    assert_eq!(steps[1].view.status, Status::Sat);
+    assert_eq!(status, Status::Sat);
     assert!(dimacs::decode(input.to_vec()).unwrap().check_model(session.model().unwrap()));
 }
