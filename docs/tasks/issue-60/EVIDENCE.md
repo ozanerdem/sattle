@@ -210,7 +210,7 @@ the host limit before another pass is needed.
 On blocks-6, increasing used seven fewer decisions, eight fewer
 propagations and one fewer conflict and learned clause than search
 only. Both reached SAT. Increasing used 28 host requests versus 27
-for search only, and performed 40 pass attempts. Fixed added the same
+for search only, and performed 40 pass attempts. Fixed also added
 seven clauses, then exhausted its limit with 128 passes.
 
 On php-4-3, all three policies reached UNSAT. Increasing added five
@@ -273,10 +273,10 @@ productive passes after interval increases, including at the cap.
 The operation counts show reduced search work on some matched
 conclusions, while host requests increase against search only and
 the dedicated control exposes a repeated restart cycle. A formal
-runtime comparison of this unchanged policy is premature. A further
-bounded investigation could test scheduling that preserves search
-progress when no simplification is obtained, with particular
-attention to the cap control and the productive pigeonhole passes.
+runtime comparison of this unchanged policy is premature. A [separate bounded investigation](https://github.com/ozanerdem/sattle/issues/62)
+will consider deferring further capped restarts after an unproductive
+pass until search learns a clause, with particular attention to the
+cap control and the productive pigeonhole passes.
 
 These are synthetic development formulas and operation counts.
 No claim follows about runtime speedup, general termination or
