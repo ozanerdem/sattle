@@ -1,0 +1,1095 @@
+focused interval doubling, cap and reset check
+exit=0
+stdout:
+stderr:
+inprocessing-sat.cnf fixed-inprocessing limit=64 slice=1 attempts=8 primary
+exit=0
+stdout:
+s SATISFIABLE
+v -1 2 3 4 0
+stderr:
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=2/0/0 decisions/propagations/conflicts/learned/attempts/additions=2/4/1/1/0/0
+inprocessing-sat.cnf fixed-inprocessing limit=64 slice=1 attempts=8 replay
+exit=0
+stdout:
+s SATISFIABLE
+v -1 2 3 4 0
+stderr:
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=2/0/0 decisions/propagations/conflicts/learned/attempts/additions=2/4/1/1/0/0
+replay matches primary
+inprocessing-sat.cnf increasing-inprocessing limit=64 slice=1 attempts=8 primary
+exit=0
+stdout:
+s SATISFIABLE
+v -1 2 3 4 0
+stderr:
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=2/0/0 decisions/propagations/conflicts/learned/attempts/additions=2/4/1/1/0/0
+inprocessing-sat.cnf increasing-inprocessing limit=64 slice=1 attempts=8 replay
+exit=0
+stdout:
+s SATISFIABLE
+v -1 2 3 4 0
+stderr:
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=2/0/0 decisions/propagations/conflicts/learned/attempts/additions=2/4/1/1/0/0
+replay matches primary
+inprocessing-sat.cnf no-inprocessing limit=64 slice=1 attempts=8 primary
+exit=0
+stdout:
+s SATISFIABLE
+v -1 2 3 4 0
+stderr:
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=2/0/0 decisions/propagations/conflicts/learned/attempts/additions=2/4/1/1/0/0
+inprocessing-sat.cnf no-inprocessing limit=64 slice=1 attempts=8 replay
+exit=0
+stdout:
+s SATISFIABLE
+v -1 2 3 4 0
+stderr:
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=2/0/0 decisions/propagations/conflicts/learned/attempts/additions=2/4/1/1/0/0
+replay matches primary
+inprocessing-conflict.cnf fixed-inprocessing limit=64 slice=1 attempts=8 primary
+exit=0
+stdout:
+s UNSATISFIABLE
+-1 0
+4 0
+0
+stderr:
+search 1 1 1 1 1 0 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+restart 0 0 0 0 0 0 0 1 0 Searching
+inprocess 8 0 1 1 0 3 1 0 0 Unsat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+external RUP check
+exit=0
+stdout:
+
+c parsing input formula with 6 variables and 6 clauses
+
+c finished parsing
+
+c start forward verification
+
+c 6 of 6 clauses in core
+
+c 2 of 4 lemmas in core using 9 resolution steps
+
+c 0 RAT lemmas in core; 0 redundant literals in core lemmas
+
+c optimized proofs are not supported for forward checking
+
+s VERIFIED
+
+c verification time: 0.034 seconds
+stderr:
+checked Unsat: search/restart/pass=2/1/1 decisions/propagations/conflicts/learned/attempts/additions=2/3/2/1/3/1
+inprocessing-conflict.cnf fixed-inprocessing limit=64 slice=1 attempts=8 replay
+exit=0
+stdout:
+s UNSATISFIABLE
+-1 0
+4 0
+0
+stderr:
+search 1 1 1 1 1 0 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+restart 0 0 0 0 0 0 0 1 0 Searching
+inprocess 8 0 1 1 0 3 1 0 0 Unsat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+external RUP check
+exit=0
+stdout:
+
+c parsing input formula with 6 variables and 6 clauses
+
+c finished parsing
+
+c start forward verification
+
+c 6 of 6 clauses in core
+
+c 2 of 4 lemmas in core using 9 resolution steps
+
+c 0 RAT lemmas in core; 0 redundant literals in core lemmas
+
+c optimized proofs are not supported for forward checking
+
+s VERIFIED
+
+c verification time: 0.032 seconds
+stderr:
+checked Unsat: search/restart/pass=2/1/1 decisions/propagations/conflicts/learned/attempts/additions=2/3/2/1/3/1
+replay matches primary
+inprocessing-conflict.cnf increasing-inprocessing limit=64 slice=1 attempts=8 primary
+exit=0
+stdout:
+s UNSATISFIABLE
+-1 0
+4 0
+0
+stderr:
+search 1 1 1 1 1 0 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+restart 0 0 0 0 0 0 0 1 0 Searching
+inprocess 8 0 1 1 0 3 1 0 0 Unsat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+external RUP check
+exit=0
+stdout:
+
+c parsing input formula with 6 variables and 6 clauses
+
+c finished parsing
+
+c start forward verification
+
+c 6 of 6 clauses in core
+
+c 2 of 4 lemmas in core using 9 resolution steps
+
+c 0 RAT lemmas in core; 0 redundant literals in core lemmas
+
+c optimized proofs are not supported for forward checking
+
+s VERIFIED
+
+c verification time: 0.031 seconds
+stderr:
+checked Unsat: search/restart/pass=2/1/1 decisions/propagations/conflicts/learned/attempts/additions=2/3/2/1/3/1
+inprocessing-conflict.cnf increasing-inprocessing limit=64 slice=1 attempts=8 replay
+exit=0
+stdout:
+s UNSATISFIABLE
+-1 0
+4 0
+0
+stderr:
+search 1 1 1 1 1 0 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+restart 0 0 0 0 0 0 0 1 0 Searching
+inprocess 8 0 1 1 0 3 1 0 0 Unsat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+external RUP check
+exit=0
+stdout:
+
+c parsing input formula with 6 variables and 6 clauses
+
+c finished parsing
+
+c start forward verification
+
+c 6 of 6 clauses in core
+
+c 2 of 4 lemmas in core using 9 resolution steps
+
+c 0 RAT lemmas in core; 0 redundant literals in core lemmas
+
+c optimized proofs are not supported for forward checking
+
+s VERIFIED
+
+c verification time: 0.031 seconds
+stderr:
+checked Unsat: search/restart/pass=2/1/1 decisions/propagations/conflicts/learned/attempts/additions=2/3/2/1/3/1
+replay matches primary
+inprocessing-conflict.cnf no-inprocessing limit=64 slice=1 attempts=8 primary
+exit=0
+stdout:
+s UNSATISFIABLE
+-1 0
+-3 0
+0
+stderr:
+search 1 1 1 1 1 0 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 0 2 1 0 0 1 0 Unsat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+external RUP check
+exit=0
+stdout:
+
+c parsing input formula with 6 variables and 6 clauses
+
+c finished parsing
+
+c start forward verification
+
+c 6 of 6 clauses in core
+
+c 2 of 4 lemmas in core using 7 resolution steps
+
+c 0 RAT lemmas in core; 0 redundant literals in core lemmas
+
+c optimized proofs are not supported for forward checking
+
+s VERIFIED
+
+c verification time: 0.031 seconds
+stderr:
+checked Unsat: search/restart/pass=3/0/0 decisions/propagations/conflicts/learned/attempts/additions=3/2/3/2/0/0
+inprocessing-conflict.cnf no-inprocessing limit=64 slice=1 attempts=8 replay
+exit=0
+stdout:
+s UNSATISFIABLE
+-1 0
+-3 0
+0
+stderr:
+search 1 1 1 1 1 0 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 0 2 1 0 0 1 0 Unsat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+external RUP check
+exit=0
+stdout:
+
+c parsing input formula with 6 variables and 6 clauses
+
+c finished parsing
+
+c start forward verification
+
+c 6 of 6 clauses in core
+
+c 2 of 4 lemmas in core using 7 resolution steps
+
+c 0 RAT lemmas in core; 0 redundant literals in core lemmas
+
+c optimized proofs are not supported for forward checking
+
+s VERIFIED
+
+c verification time: 0.031 seconds
+stderr:
+checked Unsat: search/restart/pass=3/0/0 decisions/propagations/conflicts/learned/attempts/additions=3/2/3/2/0/0
+replay matches primary
+inprocessing-noop.cnf fixed-inprocessing limit=64 slice=1 attempts=8 primary
+exit=0
+stdout:
+s UNKNOWN
+stderr:
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Unknown
+checked Unknown: search/restart/pass=32/16/16 decisions/propagations/conflicts/learned/attempts/additions=32/32/0/0/32/0
+inprocessing-noop.cnf fixed-inprocessing limit=64 slice=1 attempts=8 replay
+exit=0
+stdout:
+s UNKNOWN
+stderr:
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Unknown
+checked Unknown: search/restart/pass=32/16/16 decisions/propagations/conflicts/learned/attempts/additions=32/32/0/0/32/0
+replay matches primary
+inprocessing-noop.cnf increasing-inprocessing limit=64 slice=1 attempts=8 primary
+exit=0
+stdout:
+s SATISFIABLE
+v 1 2 3 0
+stderr:
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+search 1 1 1 0 0 0 0 2 3 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=5/1/1 decisions/propagations/conflicts/learned/attempts/additions=5/5/0/0/2/0
+inprocessing-noop.cnf increasing-inprocessing limit=64 slice=1 attempts=8 replay
+exit=0
+stdout:
+s SATISFIABLE
+v 1 2 3 0
+stderr:
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+search 1 1 1 0 0 0 0 2 3 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=5/1/1 decisions/propagations/conflicts/learned/attempts/additions=5/5/0/0/2/0
+replay matches primary
+inprocessing-noop.cnf no-inprocessing limit=64 slice=1 attempts=8 primary
+exit=0
+stdout:
+s SATISFIABLE
+v 1 2 3 0
+stderr:
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+search 1 1 1 0 0 0 0 2 3 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=3/0/0 decisions/propagations/conflicts/learned/attempts/additions=3/3/0/0/0/0
+inprocessing-noop.cnf no-inprocessing limit=64 slice=1 attempts=8 replay
+exit=0
+stdout:
+s SATISFIABLE
+v 1 2 3 0
+stderr:
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+search 1 1 1 0 0 0 0 2 3 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=3/0/0 decisions/propagations/conflicts/learned/attempts/additions=3/3/0/0/0/0
+replay matches primary
+inprocessing-above-root.cnf fixed-inprocessing limit=64 slice=2 attempts=8 primary
+exit=0
+stdout:
+s SATISFIABLE
+v 1 -2 3 4 5 0
+stderr:
+search 2 2 2 1 1 0 0 0 1 Searching
+search 2 2 2 0 0 0 0 1 3 Searching
+restart 0 0 0 0 0 0 0 3 0 Searching
+inprocess 8 0 0 0 0 6 0 0 0 Searching
+search 2 2 3 0 0 0 0 0 2 Searching
+search 2 2 2 0 0 0 0 2 4 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=4/1/1 decisions/propagations/conflicts/learned/attempts/additions=8/9/1/1/6/0
+inprocessing-above-root.cnf fixed-inprocessing limit=64 slice=2 attempts=8 replay
+exit=0
+stdout:
+s SATISFIABLE
+v 1 -2 3 4 5 0
+stderr:
+search 2 2 2 1 1 0 0 0 1 Searching
+search 2 2 2 0 0 0 0 1 3 Searching
+restart 0 0 0 0 0 0 0 3 0 Searching
+inprocess 8 0 0 0 0 6 0 0 0 Searching
+search 2 2 3 0 0 0 0 0 2 Searching
+search 2 2 2 0 0 0 0 2 4 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=4/1/1 decisions/propagations/conflicts/learned/attempts/additions=8/9/1/1/6/0
+replay matches primary
+inprocessing-above-root.cnf increasing-inprocessing limit=64 slice=2 attempts=8 primary
+exit=0
+stdout:
+s SATISFIABLE
+v 1 -2 3 4 5 0
+stderr:
+search 2 2 2 1 1 0 0 0 1 Searching
+search 2 2 2 0 0 0 0 1 3 Searching
+restart 0 0 0 0 0 0 0 3 0 Searching
+inprocess 8 0 0 0 0 6 0 0 0 Searching
+search 2 2 3 0 0 0 0 0 2 Searching
+search 2 2 2 0 0 0 0 2 4 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=4/1/1 decisions/propagations/conflicts/learned/attempts/additions=8/9/1/1/6/0
+inprocessing-above-root.cnf increasing-inprocessing limit=64 slice=2 attempts=8 replay
+exit=0
+stdout:
+s SATISFIABLE
+v 1 -2 3 4 5 0
+stderr:
+search 2 2 2 1 1 0 0 0 1 Searching
+search 2 2 2 0 0 0 0 1 3 Searching
+restart 0 0 0 0 0 0 0 3 0 Searching
+inprocess 8 0 0 0 0 6 0 0 0 Searching
+search 2 2 3 0 0 0 0 0 2 Searching
+search 2 2 2 0 0 0 0 2 4 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=4/1/1 decisions/propagations/conflicts/learned/attempts/additions=8/9/1/1/6/0
+replay matches primary
+inprocessing-above-root.cnf no-inprocessing limit=64 slice=2 attempts=8 primary
+exit=0
+stdout:
+s SATISFIABLE
+v 1 -2 3 4 5 0
+stderr:
+search 2 2 2 1 1 0 0 0 1 Searching
+search 2 2 2 0 0 0 0 1 3 Searching
+search 2 1 1 0 0 0 0 3 4 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=3/0/0 decisions/propagations/conflicts/learned/attempts/additions=5/5/1/1/0/0
+inprocessing-above-root.cnf no-inprocessing limit=64 slice=2 attempts=8 replay
+exit=0
+stdout:
+s SATISFIABLE
+v 1 -2 3 4 5 0
+stderr:
+search 2 2 2 1 1 0 0 0 1 Searching
+search 2 2 2 0 0 0 0 1 3 Searching
+search 2 1 1 0 0 0 0 3 4 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=3/0/0 decisions/propagations/conflicts/learned/attempts/additions=5/5/1/1/0/0
+replay matches primary
+inprocessing-sat.cnf fixed-inprocessing limit=2 slice=1 attempts=8 primary
+exit=0
+stdout:
+s SATISFIABLE
+v -1 2 3 4 0
+stderr:
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=2/0/0 decisions/propagations/conflicts/learned/attempts/additions=2/4/1/1/0/0
+inprocessing-sat.cnf fixed-inprocessing limit=2 slice=1 attempts=8 replay
+exit=0
+stdout:
+s SATISFIABLE
+v -1 2 3 4 0
+stderr:
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=2/0/0 decisions/propagations/conflicts/learned/attempts/additions=2/4/1/1/0/0
+replay matches primary
+inprocessing-sat.cnf increasing-inprocessing limit=2 slice=1 attempts=8 primary
+exit=0
+stdout:
+s SATISFIABLE
+v -1 2 3 4 0
+stderr:
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=2/0/0 decisions/propagations/conflicts/learned/attempts/additions=2/4/1/1/0/0
+inprocessing-sat.cnf increasing-inprocessing limit=2 slice=1 attempts=8 replay
+exit=0
+stdout:
+s SATISFIABLE
+v -1 2 3 4 0
+stderr:
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=2/0/0 decisions/propagations/conflicts/learned/attempts/additions=2/4/1/1/0/0
+replay matches primary
+inprocessing-sat.cnf no-inprocessing limit=2 slice=1 attempts=8 primary
+exit=0
+stdout:
+s SATISFIABLE
+v -1 2 3 4 0
+stderr:
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=2/0/0 decisions/propagations/conflicts/learned/attempts/additions=2/4/1/1/0/0
+inprocessing-sat.cnf no-inprocessing limit=2 slice=1 attempts=8 replay
+exit=0
+stdout:
+s SATISFIABLE
+v -1 2 3 4 0
+stderr:
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=2/0/0 decisions/propagations/conflicts/learned/attempts/additions=2/4/1/1/0/0
+replay matches primary
+inprocessing-noop.cnf fixed-inprocessing limit=8 slice=1 attempts=8 primary
+exit=0
+stdout:
+s UNKNOWN
+stderr:
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Unknown
+checked Unknown: search/restart/pass=4/2/2 decisions/propagations/conflicts/learned/attempts/additions=4/4/0/0/4/0
+inprocessing-noop.cnf fixed-inprocessing limit=8 slice=1 attempts=8 replay
+exit=0
+stdout:
+s UNKNOWN
+stderr:
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Unknown
+checked Unknown: search/restart/pass=4/2/2 decisions/propagations/conflicts/learned/attempts/additions=4/4/0/0/4/0
+replay matches primary
+inprocessing-noop.cnf increasing-inprocessing limit=8 slice=1 attempts=8 primary
+exit=0
+stdout:
+s SATISFIABLE
+v 1 2 3 0
+stderr:
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+search 1 1 1 0 0 0 0 2 3 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=5/1/1 decisions/propagations/conflicts/learned/attempts/additions=5/5/0/0/2/0
+inprocessing-noop.cnf increasing-inprocessing limit=8 slice=1 attempts=8 replay
+exit=0
+stdout:
+s SATISFIABLE
+v 1 2 3 0
+stderr:
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+search 1 1 1 0 0 0 0 2 3 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=5/1/1 decisions/propagations/conflicts/learned/attempts/additions=5/5/0/0/2/0
+replay matches primary
+inprocessing-noop.cnf no-inprocessing limit=8 slice=1 attempts=8 primary
+exit=0
+stdout:
+s SATISFIABLE
+v 1 2 3 0
+stderr:
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+search 1 1 1 0 0 0 0 2 3 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=3/0/0 decisions/propagations/conflicts/learned/attempts/additions=3/3/0/0/0/0
+inprocessing-noop.cnf no-inprocessing limit=8 slice=1 attempts=8 replay
+exit=0
+stdout:
+s SATISFIABLE
+v 1 2 3 0
+stderr:
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+search 1 1 1 0 0 0 0 2 3 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=3/0/0 decisions/propagations/conflicts/learned/attempts/additions=3/3/0/0/0/0
+replay matches primary
+inprocessing-noop.cnf fixed-inprocessing limit=3 slice=1 attempts=8 primary
+exit=0
+stdout:
+s UNKNOWN
+stderr:
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Unknown
+checked Unknown: search/restart/pass=2/1/0 decisions/propagations/conflicts/learned/attempts/additions=2/2/0/0/0/0
+inprocessing-noop.cnf fixed-inprocessing limit=3 slice=1 attempts=8 replay
+exit=0
+stdout:
+s UNKNOWN
+stderr:
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Unknown
+checked Unknown: search/restart/pass=2/1/0 decisions/propagations/conflicts/learned/attempts/additions=2/2/0/0/0/0
+replay matches primary
+inprocessing-noop.cnf increasing-inprocessing limit=3 slice=1 attempts=8 primary
+exit=0
+stdout:
+s UNKNOWN
+stderr:
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Unknown
+checked Unknown: search/restart/pass=2/1/0 decisions/propagations/conflicts/learned/attempts/additions=2/2/0/0/0/0
+inprocessing-noop.cnf increasing-inprocessing limit=3 slice=1 attempts=8 replay
+exit=0
+stdout:
+s UNKNOWN
+stderr:
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Unknown
+checked Unknown: search/restart/pass=2/1/0 decisions/propagations/conflicts/learned/attempts/additions=2/2/0/0/0/0
+replay matches primary
+inprocessing-noop.cnf no-inprocessing limit=3 slice=1 attempts=8 primary
+exit=0
+stdout:
+s SATISFIABLE
+v 1 2 3 0
+stderr:
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+search 1 1 1 0 0 0 0 2 3 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=3/0/0 decisions/propagations/conflicts/learned/attempts/additions=3/3/0/0/0/0
+inprocessing-noop.cnf no-inprocessing limit=3 slice=1 attempts=8 replay
+exit=0
+stdout:
+s SATISFIABLE
+v 1 2 3 0
+stderr:
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+search 1 1 1 0 0 0 0 2 3 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=3/0/0 decisions/propagations/conflicts/learned/attempts/additions=3/3/0/0/0/0
+replay matches primary
+inprocessing-sat-extended.cnf fixed-inprocessing limit=64 slice=1 attempts=8 primary
+exit=0
+stdout:
+s UNKNOWN
+stderr:
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Searching
+restart 0 0 0 0 0 0 0 1 0 Searching
+inprocess 8 0 2 0 0 8 3 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Unknown
+checked Unknown: search/restart/pass=32/16/16 decisions/propagations/conflicts/learned/attempts/additions=32/36/1/1/128/3
+inprocessing-sat-extended.cnf fixed-inprocessing limit=64 slice=1 attempts=8 replay
+exit=0
+stdout:
+s UNKNOWN
+stderr:
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Searching
+restart 0 0 0 0 0 0 0 1 0 Searching
+inprocess 8 0 2 0 0 8 3 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Unknown
+checked Unknown: search/restart/pass=32/16/16 decisions/propagations/conflicts/learned/attempts/additions=32/36/1/1/128/3
+replay matches primary
+inprocessing-sat-extended.cnf increasing-inprocessing limit=64 slice=1 attempts=8 primary
+exit=0
+stdout:
+s SATISFIABLE
+v -1 2 4 3 5 6 7 8 0
+stderr:
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Searching
+restart 0 0 0 0 0 0 0 1 0 Searching
+inprocess 8 0 2 0 0 8 3 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+search 1 1 1 0 0 0 0 2 3 Searching
+search 1 1 1 0 0 0 0 3 4 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=8/2/2 decisions/propagations/conflicts/learned/attempts/additions=8/12/1/1/16/3
+inprocessing-sat-extended.cnf increasing-inprocessing limit=64 slice=1 attempts=8 replay
+exit=0
+stdout:
+s SATISFIABLE
+v -1 2 4 3 5 6 7 8 0
+stderr:
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Searching
+restart 0 0 0 0 0 0 0 1 0 Searching
+inprocess 8 0 2 0 0 8 3 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 8 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+search 1 1 1 0 0 0 0 2 3 Searching
+search 1 1 1 0 0 0 0 3 4 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=8/2/2 decisions/propagations/conflicts/learned/attempts/additions=8/12/1/1/16/3
+replay matches primary
+inprocessing-sat-extended.cnf no-inprocessing limit=64 slice=1 attempts=8 primary
+exit=0
+stdout:
+s SATISFIABLE
+v -1 2 3 4 5 6 7 8 0
+stderr:
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+search 1 1 1 0 0 0 0 2 3 Searching
+search 1 1 1 0 0 0 0 3 4 Searching
+search 1 1 1 0 0 0 0 4 5 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=6/0/0 decisions/propagations/conflicts/learned/attempts/additions=6/8/1/1/0/0
+inprocessing-sat-extended.cnf no-inprocessing limit=64 slice=1 attempts=8 replay
+exit=0
+stdout:
+s SATISFIABLE
+v -1 2 3 4 5 6 7 8 0
+stderr:
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+search 1 1 1 0 0 0 0 2 3 Searching
+search 1 1 1 0 0 0 0 3 4 Searching
+search 1 1 1 0 0 0 0 4 5 Sat
+standalone certificate check
+exit=0
+stdout:
+stderr:
+checked Sat: search/restart/pass=6/0/0 decisions/propagations/conflicts/learned/attempts/additions=6/8/1/1/0/0
+replay matches primary
+primary: Sat=16 Unsat=3 Unknown=5 Failed=0 Timeout=0 NotReached=0
+replay: Sat=16 Unsat=3 Unknown=5 Failed=0 Timeout=0 NotReached=0
+8 matched configurations replayed with independent certificate checks
