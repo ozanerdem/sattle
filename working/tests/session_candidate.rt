@@ -64,12 +64,63 @@ impl<S: SimplifyingSession> SimplifyingSession for RecordingSession<'_, S> {
     }
 }
 
+fn next_interval(interval: u64, additions: u64) -> u64 {
+    if additions == 0 { (interval * 2).min(64) } else { 2 }
+}
+
+fn check_increasing_interval() {
+    let mut interval = 2;
+    for expected in [4, 8, 16, 32, 64, 64] {
+        interval = next_interval(interval, 0);
+        assert_eq!(interval, expected);
+    }
+    assert_eq!(next_interval(interval, 1), 2);
+    assert_eq!(next_interval(4, 3), 2);
+}
+
+fn increasing_inprocessing<S: SimplifyingSession>(
+    session: &mut S, slice: u64, attempts: u64,
+) -> Result<(), SearchError> {
+    if slice == 0 { return Err(SearchError::ZeroDecisions); }
+    if attempts == 0 { return Err(SearchError::ZeroInprocessBudget); }
+    let mut interval = 2;
+    let mut slices = 0;
+    while session.status() == Status::Searching {
+        session.search(slice, Polarity::Positive, None)?;
+        slices += 1;
+        if slices == interval && session.status() == Status::Searching {
+            if session.inspect().level > 0 {
+                session.restart()?;
+            }
+            if session.status() == Status::Searching {
+                let work = session.inprocess(attempts)?;
+                interval = next_interval(interval, work.additions);
+                slices = 0;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn no_inprocessing<S: StrategySession>(session: &mut S, slice: u64) -> Result<(), SearchError> {
+    if slice == 0 { return Err(SearchError::ZeroDecisions); }
+    while session.status() == Status::Searching {
+        session.search(slice, Polarity::Positive, None)?;
+    }
+    Ok(())
+}
+
 fn run() -> Result<(), &'static str> {
-    let usage = "usage: session_candidate FORMULA.cnf negative|positive-restart|fixed-inprocessing|conflict-inprocessing [LIMIT SLICE ATTEMPTS]";
+    let usage = "usage: session_candidate FORMULA.cnf negative|positive-restart|fixed-inprocessing|conflict-inprocessing|increasing-inprocessing|no-inprocessing [LIMIT SLICE ATTEMPTS]";
     let mut args = env::args_os().skip(1);
     let path = args.next().ok_or(usage)?;
+    if path.as_os_str().as_encoded_bytes() == b"--check-increasing-interval" && args.next().is_none() {
+        check_increasing_interval();
+        return Ok(());
+    }
     let policy = args.next().ok_or(usage)?;
-    let schedule = matches!(policy.as_os_str().as_encoded_bytes(), b"fixed-inprocessing" | b"conflict-inprocessing");
+    let schedule = matches!(policy.as_os_str().as_encoded_bytes(),
+        b"fixed-inprocessing" | b"conflict-inprocessing" | b"increasing-inprocessing" | b"no-inprocessing");
     let (limit, slice, attempts) = if schedule {
         let mut number = || -> Result<u64, &'static str> {
             args.next().ok_or(usage)?.to_str().ok_or(usage)?.parse().map_err(|_| usage)
@@ -93,6 +144,12 @@ fn run() -> Result<(), &'static str> {
         }),
         b"conflict-inprocessing" => run_strategy(&mut session, |access| {
             conflict_inprocessing(&mut RecordingSession { session: access }, slice, attempts)
+        }),
+        b"increasing-inprocessing" => run_strategy(&mut session, |access| {
+            increasing_inprocessing(&mut RecordingSession { session: access }, slice, attempts)
+        }),
+        b"no-inprocessing" => run_strategy(&mut session, |access| {
+            no_inprocessing(&mut RecordingSession { session: access }, slice)
         }),
         _ => return Err(usage),
     }.map_err(|_| "strategy failed")?;
