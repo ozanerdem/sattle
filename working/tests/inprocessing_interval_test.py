@@ -169,7 +169,7 @@ def main(producer, checker, drat_wrapper, sat, unsat, noop, above_root, extended
         raise AssertionError("\n".join(failures))
     if any(counts[attempt, status] for attempt in ("primary", "replay")
            for status in ("Timeout", "NotReached")):
-        print("experiment deadline reached; comparison is incomplete", flush=True)
+        raise TimeoutError("experiment deadline reached; comparison is incomplete")
     else:
         print(f"{len(cases)} matched configurations replayed with independent certificate checks", flush=True)
 

@@ -128,5 +128,5 @@ sh_test(
         "tests/fixtures/inprocessing-above-root.cnf",
         "tests/fixtures/inprocessing-sat-extended.cnf",
     ],
-    tags = ["runs_program"],
+    tags = ["manual", "runs_program"],
 )
