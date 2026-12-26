@@ -365,6 +365,8 @@ budget. They restart only when a scheduled pass requires it, check status
 after the restart, and continue scheduling after a pass adds nothing.
 The policies reject zero budgets before making a request. With a finite
 host limit, a sequence of unsuccessful passes can end in UNKNOWN. The
+fixed policy can revisit the same decisions indefinitely without a host
+limit if restarts discard progress and its passes add nothing. The
 [paired fixtures](tasks/issue-33/EVIDENCE.md) compare calls, work counts
 and conclusions with matched settings and independent certificate checks.
 

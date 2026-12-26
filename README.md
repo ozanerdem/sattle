@@ -305,7 +305,8 @@ search slices. The conflict-triggered policy requests one whenever a
 slice reports a conflict. Both restart above root before a pass and
 continue scheduling even when a pass adds nothing. The library policies
 `fixed_inprocessing` and `conflict_inprocessing` also reject zero budgets
-before their first request.
+before their first request. Use a finite host request limit with the fixed
+schedule because repeated restarts can revisit the same decisions.
 
 <!-- readme:start inprocessing-schedules -->
 ```rust

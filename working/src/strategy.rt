@@ -115,6 +115,8 @@ pub fn positive_restart<S: StrategySession>(
 }
 
 /// Simplify after every two completed search slices while search remains open.
+/// Use a finite host request limit: restarts can repeat the same decisions
+/// if the passes add nothing.
 pub fn fixed_inprocessing<S: SimplifyingSession>(
     session: &mut S, slice: u64, attempts: u64,
 ) -> Result<(), SearchError> {
