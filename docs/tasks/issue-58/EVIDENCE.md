@@ -79,6 +79,53 @@ log had SHA-256
 | `//examples/strategies:strategies` | Printed `Strategy examples passed`. |
 | README, Python and whitespace | Native README check passed, all nine Python tests passed, and `git diff --check` passed. On the final documentation edit, the macOS README and Python checks passed with four external-checker tests skipped because the Linux DRAT-trim executable is unavailable on the host. |
 
+## Verify the review fixes
+
+Independent correctness and maintainability review found that the new
+experiment would be selected by wildcard Bazel test patterns even when
+`DRAT_TRIM` was unavailable. It also identified the success exit after a
+partial experiment. Revision `c8ad5ea819ef2e988455eaed11f26f453717b7b0`
+marks the research target `manual` and raises a timeout error after
+reporting partial and unreached runs. The matrix, fixture settings and
+policy implementations are unchanged.
+
+An isolated test of the Python driver used a temporary executable that
+returns success for `--check-increasing-interval`, prints partial stdout
+and stderr for a solver invocation, and sleeps for ten seconds. The
+execution budget was overridden to two seconds. The driver killed the
+process group, retained both output streams, listed one timed-out
+primary and the remaining 47 attempts as unreached, and raised
+`TimeoutError` after printing the counts. The check ran with
+`python3 -B` on the macOS host and used no native solver or checker.
+
+Repeat the native wildcard and explicit experiment checks inside the
+same isolated Linux environment, with the review revision's files. Use
+the same scheduler lease and pinned `DRAT_TRIM` as above.
+
+```sh
+bazel test --jobs=1 //working:all --build_tests_only \
+  --test_env=DRAT_TRIM= --nocache_test_results --test_strategy=standalone \
+  --test_output=errors
+bazel test --jobs=1 //working:inprocessing_interval_test \
+  --nocache_test_results --test_strategy=standalone --test_env=DRAT_TRIM \
+  --test_timeout=1800 --test_output=all
+python3 scripts/check_readme.py
+python3 -B -m unittest discover -s scripts
+```
+
+All four wildcard-selected working tests passed with `DRAT_TRIM` empty.
+The explicit interval target then passed all 24 primary and 24 replay
+runs with independent certificate checks enabled. Every candidate,
+trace, checker exit and summary matched the first run. The only
+differences in text output were DRAT-trim's diagnostic verification
+times. The [review transcript](REVIEW-TRACE.txt) records this second
+comparison, and the raw native log had SHA-256
+`e4f13daf606aecba27d3b07dbc33f763f55e7df57297a3553c4e35e475564e90`.
+Both the README check and nine Python tests passed. All 155 tracked
+regular files at the review revision matched the guest before and after
+the rerun. Their ordered SHA-256 manifest had hash
+`b7e0bc4c7106c1eea94759d4298d0adb8a2cfedefd5b94c046cf2ad45b129634`.
+
 ## Matched results
 
 The [full transcript](TRACE.txt) contains all 24 primary runs and 24
@@ -180,7 +227,9 @@ used at most as many host requests as increasing intervals on all eight.
 These are small development formulas with mixed operation costs. A
 subsequent exploratory comparison on larger inputs where simplification
 has room to affect conflicts and learned clauses could establish whether
-there is a candidate worth evaluating formally. The current data
+there is a candidate worth evaluating formally. A separate no-addition
+control with 65 declared variables and clause `1 2` could test whether
+repeated restarts persist when the interval reaches its cap. The current data
 cannot establish runtime speedup, broad performance or termination.
 
 The working engine and research strategies run in unproved mode. The
