@@ -356,6 +356,13 @@ the interval after a pass adds nothing. On the no-addition fixture,
 this allows the strategy to complete its model where the fixed strategy
 exhausts eight requests. The experiment uses test-only policies and
 records work counts and independently checked certificates.
+A [larger development comparison](docs/tasks/issue-60/WALKTHROUGH.md)
+found productive passes after the interval grew, including at its
+64-slice cap. Increasing intervals and search only concluded seven of
+eight larger formulas. Search only used fewer host requests on every
+matched conclusion. On a single-clause control with 65 declared
+variables, increasing intervals repeated restarts at the cap and reached
+its request limit. The policy remains experimental.
 
 ### How a random walk searches for a model
 

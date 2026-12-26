@@ -375,7 +375,15 @@ resets it after a productive pass. In the no-addition and extended SAT
 fixtures, the test-only policy reaches SAT within limits that exhaust
 the fixed policy. Both policies retain productive passes on the extended
 SAT and UNSAT fixtures. The search-only baseline concludes on all eight
-configurations. The comparison leaves runtime evaluation open.
+configurations. The [larger development panel](tasks/issue-60/EVIDENCE.md)
+demonstrates productive passes after interval increases, including at
+64 slices. Increasing intervals and search only reach a verified
+conclusion on seven of eight larger formulas. Search only uses fewer
+host requests on all seven. On a formula declaring 65 variables with
+the single clause `1 2`, increasing intervals twice restart after
+64 search slices and exhaust 256 host requests. The analogous
+64-variable control reaches SAT on its last 64-slice interval. The
+policy remains experimental, and runtime evaluation remains premature.
 
 The engine pass requires decision level zero, propagation closure, no
 conflict, and a positive budget. It skips candidates whose literals already
