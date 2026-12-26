@@ -351,6 +351,11 @@ pub fn conflict_inprocessing<S: SimplifyingSession>(s: &mut S, slice: u64, attem
 The [paired inprocessing examples](docs/tasks/issue-33/WALKTHROUGH.md)
 show how these schedules spend the host request budget on the same CNF.
 They record the work and verify any model or refutation independently.
+An [exploratory comparison](docs/tasks/issue-58/WALKTHROUGH.md) increases
+the interval after a pass adds nothing. On the no-addition fixture,
+this allows the strategy to complete its model where the fixed strategy
+exhausts eight requests. The experiment uses test-only policies and
+records work counts and independently checked certificates.
 
 ### How a random walk searches for a model
 

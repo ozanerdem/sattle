@@ -369,6 +369,13 @@ fixed policy can revisit the same decisions indefinitely without a host
 limit if restarts discard progress and its passes add nothing. The
 [paired fixtures](tasks/issue-33/EVIDENCE.md) compare calls, work counts
 and conclusions with matched settings and independent certificate checks.
+The [increasing-interval exploration](tasks/issue-58/EVIDENCE.md) doubles
+the search interval after a pass adds nothing, up to 64 slices, and
+resets it after a productive pass. In the no-addition and extended SAT
+fixtures, the test-only policy reaches SAT within limits that exhaust
+the fixed policy. Both policies retain productive passes on the extended
+SAT and UNSAT fixtures. The search-only baseline concludes on all eight
+configurations. The comparison leaves runtime evaluation open.
 
 The engine pass requires decision level zero, propagation closure, no
 conflict, and a positive budget. It skips candidates whose literals already
