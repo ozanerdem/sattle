@@ -2,6 +2,8 @@ load("@rattle//bazel:rules.bzl", "rattle_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
+exports_files(["scripts/check_refutation.py"], visibility = ["//working:__pkg__"])
+
 rattle_binary(
     name = "sattle_solver",
     deps = [

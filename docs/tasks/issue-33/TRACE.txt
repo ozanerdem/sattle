@@ -1,0 +1,63 @@
+inprocessing-sat.cnf fixed-inprocessing limit=64 slice=1 attempts=8
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Sat
+inprocessing-sat.cnf conflict-inprocessing limit=64 slice=1 attempts=8
+search 1 1 2 1 1 0 0 0 0 Searching
+inprocess 8 0 2 0 0 8 3 0 0 Sat
+inprocessing-sat.cnf: Sat / Sat
+inprocessing-conflict.cnf fixed-inprocessing limit=64 slice=1 attempts=8
+search 1 1 1 1 1 0 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+restart 0 0 0 0 0 0 0 1 0 Searching
+inprocess 8 0 1 1 0 3 1 0 0 Unsat
+inprocessing-conflict.cnf conflict-inprocessing limit=64 slice=1 attempts=8
+search 1 1 1 1 1 0 0 0 0 Searching
+inprocess 8 0 1 1 0 3 1 0 0 Unsat
+inprocessing-conflict.cnf: Unsat / Unsat
+inprocessing-sat.cnf fixed-inprocessing limit=2 slice=1 attempts=8
+search 1 1 2 1 1 0 0 0 0 Searching
+search 1 1 2 0 0 0 0 0 1 Sat
+inprocessing-sat.cnf conflict-inprocessing limit=2 slice=1 attempts=8
+search 1 1 2 1 1 0 0 0 0 Searching
+inprocess 8 0 2 0 0 8 3 0 0 Sat
+inprocessing-sat.cnf: Sat / Sat
+inprocessing-noop.cnf fixed-inprocessing limit=8 slice=1 attempts=8
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Searching
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Searching
+inprocess 8 0 0 0 0 2 0 0 0 Unknown
+inprocessing-noop.cnf conflict-inprocessing limit=8 slice=1 attempts=8
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+search 1 1 1 0 0 0 0 2 3 Sat
+inprocessing-noop.cnf: Unknown / Sat
+inprocessing-noop.cnf fixed-inprocessing limit=3 slice=1 attempts=8
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+restart 0 0 0 0 0 0 0 2 0 Unknown
+inprocessing-noop.cnf conflict-inprocessing limit=3 slice=1 attempts=8
+search 1 1 1 0 0 0 0 0 1 Searching
+search 1 1 1 0 0 0 0 1 2 Searching
+search 1 1 1 0 0 0 0 2 3 Sat
+inprocessing-noop.cnf: Unknown / Sat
+inprocessing-above-root.cnf fixed-inprocessing limit=64 slice=2 attempts=8
+search 2 2 2 1 1 0 0 0 1 Searching
+search 2 2 2 0 0 0 0 1 3 Searching
+restart 0 0 0 0 0 0 0 3 0 Searching
+inprocess 8 0 0 0 0 6 0 0 0 Searching
+search 2 2 3 0 0 0 0 0 2 Searching
+search 2 2 2 0 0 0 0 2 4 Sat
+inprocessing-above-root.cnf conflict-inprocessing limit=64 slice=2 attempts=8
+search 2 2 2 1 1 0 0 0 1 Searching
+restart 0 0 0 0 0 0 0 1 0 Searching
+inprocess 8 0 0 0 0 6 0 0 0 Searching
+search 2 2 3 0 0 0 0 0 2 Searching
+search 2 2 2 0 0 0 0 2 4 Sat
+inprocessing-above-root.cnf: Sat / Sat
+fixed-inprocessing: SAT=3 UNSAT=1 UNKNOWN=2
+conflict-inprocessing: SAT=5 UNSAT=1 UNKNOWN=0
+6 paired cases replayed with independent certificate checks

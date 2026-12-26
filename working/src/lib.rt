@@ -11,7 +11,8 @@ mod session;
 pub use session::{Polarity, PreprocessWork, SearchError, Session, Status, View, Work};
 
 mod strategy;
-pub use strategy::{PreprocessingSession, SimplifyingSession, StrategyAccess, StrategySession, negative_first, positive_restart, run_default, run_strategy};
+pub use strategy::{PreprocessingSession, SimplifyingSession, StrategyAccess, StrategySession,
+    conflict_inprocessing, fixed_inprocessing, negative_first, positive_restart, run_default, run_strategy};
 
 /// Stable index in this database. Deductions append clauses.
 pub type ClauseId = usize;

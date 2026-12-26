@@ -77,3 +77,28 @@ sh_test(
     ],
     tags = ["runs_program"],
 )
+
+sh_test(
+    name = "inprocessing_schedule_test",
+    size = "small",
+    srcs = ["tests/inprocessing_schedule_test.py"],
+    args = [
+        "$(rootpath :session_candidate)",
+        "$(rootpath //certificate:check)",
+        "$(rootpath //:scripts/check_refutation.py)",
+        "$(rootpath tests/fixtures/inprocessing-sat.cnf)",
+        "$(rootpath tests/fixtures/inprocessing-conflict.cnf)",
+        "$(rootpath tests/fixtures/inprocessing-noop.cnf)",
+        "$(rootpath tests/fixtures/inprocessing-above-root.cnf)",
+    ],
+    data = [
+        ":session_candidate",
+        "//certificate:check",
+        "//:scripts/check_refutation.py",
+        "tests/fixtures/inprocessing-sat.cnf",
+        "tests/fixtures/inprocessing-conflict.cnf",
+        "tests/fixtures/inprocessing-noop.cnf",
+        "tests/fixtures/inprocessing-above-root.cnf",
+    ],
+    tags = ["runs_program"],
+)

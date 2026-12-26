@@ -357,6 +357,17 @@ status before calling it. A backjump to level zero during search also
 permits a pass. An unproductive pass leaves search available if the
 host request limit allows it.
 
+Two library strategies demonstrate scheduling through these same methods.
+`fixed_inprocessing` requests a pass after every two search slices, and
+`conflict_inprocessing` requests a pass after each slice with a conflict.
+Both use positive decisions and accept the same slice size and attempt
+budget. They restart only when a scheduled pass requires it, check status
+after the restart, and continue scheduling after a pass adds nothing.
+The policies reject zero budgets before making a request. With a finite
+host limit, a sequence of unsuccessful passes can end in UNKNOWN. The
+[paired fixtures](tasks/issue-33/EVIDENCE.md) compare calls, work counts
+and conclusions with matched settings and independent certificate checks.
+
 The engine pass requires decision level zero, propagation closure, no
 conflict, and a positive budget. It skips candidates whose literals already
 form a clause in the database and counts each remaining RUP check. Each
@@ -486,7 +497,7 @@ earlier. Follow the [root epic](https://github.com/ozanerdem/sattle/issues/1) fo
 | E. Expose the solver CLI | D, standalone checker | The [executable tests](tasks/issue-20/EVIDENCE.md) exercise SAT, UNSAT, UNKNOWN and errors with both strategies. They evaluate models against the original clauses, replay refutations with DRAT-trim and check that checker failures leave stdout empty. The [README](../README.md#build-and-run-sattle) gives the invocation and exit codes. |
 | F. Exercise strategy interactions | D, standalone checker | The [two-variable matrix](tasks/issue-21/EVIDENCE.md) compares both strategies with truth tables on all 256 subsets of the eight unit and binary clauses and checks every certificate. The [seeded replay tests](tasks/issue-22/EVIDENCE.md) exercise invalid requests and terminal inspection, and preserve an injected mismatch while removing clauses and calls. |
 | G. Simplify before search | First release | [Engine fixtures](tasks/issue-29/EVIDENCE.md) replay each addition and compare the original and augmented formulas by truth table. The [session fixtures](tasks/issue-30/EVIDENCE.md) compare runs of one policy with and without preprocessing and validate their conclusions against the original inputs. |
-| H. Simplify between searches | G | The [inprocessing fixtures](tasks/issue-32/EVIDENCE.md) check repeated passes, rejected calls, restart safety and proof continuity. Comparing fixed and adaptive schedules through the same session methods remains planned. |
+| H. Simplify between searches | G | The [inprocessing fixtures](tasks/issue-32/EVIDENCE.md) check repeated passes, rejected calls, restart safety and proof continuity. The [paired schedule fixtures](tasks/issue-33/EVIDENCE.md) exercise fixed and conflict-triggered passes through the same session methods and check the certificates. |
 
 For F, save the CNF and request trace for any mismatch. Check a stopped
 run for safe interruption separately from completed answers. For future

@@ -107,8 +107,8 @@ The working library implements both policies over
 policy a handle to those operations. The
 [standalone example](examples/strategies/src/main.rt) calls its scripted
 trait `Session` and uses script-specific errors. It illustrates
-preprocessing before search and an adaptive policy that uses the
-inprocessing request. The working session exposes both requests. After
+preprocessing before search and fixed and conflict-triggered schedules
+for inprocessing. The working session exposes both requests. After
 [bootstrapping Rattle](#build-and-run-sattle), run
 
 ```sh
@@ -298,6 +298,59 @@ The scripted session supplies the observations and terminal status. The
 test checks that the strategy skips its next simplification pass after
 an unproductive one.
 
+To compare the effect of scheduling alone, use two policies with the same
+positive decision polarity, slice size and pass attempt budget. Neither
+runs preprocessing. The fixed policy requests a pass after every two
+search slices. The conflict-triggered policy requests one whenever a
+slice reports a conflict. Both restart above root before a pass and
+continue scheduling even when a pass adds nothing. The library policies
+`fixed_inprocessing` and `conflict_inprocessing` also reject zero budgets
+before their first request.
+
+<!-- readme:start inprocessing-schedules -->
+```rust
+fn simplify_between_searches<S: SimplifyingSession>(s: &mut S, attempts: u64)
+    -> Result<(), S::Error> {
+    if s.status() == Status::Searching && s.inspect().level > 0 {
+        s.restart()?;
+    }
+    if s.status() == Status::Searching {
+        s.inprocess(attempts)?;
+    }
+    Ok(())
+}
+
+pub fn fixed_inprocessing<S: SimplifyingSession>(s: &mut S, slice: u64, attempts: u64)
+    -> Result<(), S::Error> {
+    let mut slices = 0;
+    while s.status() == Status::Searching {
+        s.search(slice, Polarity::Positive, None)?;
+        slices += 1;
+        if slices == 2 {
+            simplify_between_searches(s, attempts)?;
+            slices = 0;
+        }
+    }
+    Ok(())
+}
+
+pub fn conflict_inprocessing<S: SimplifyingSession>(s: &mut S, slice: u64, attempts: u64)
+    -> Result<(), S::Error> {
+    while s.status() == Status::Searching {
+        let work = s.search(slice, Polarity::Positive, None)?;
+        if work.conflicts > 0 {
+            simplify_between_searches(s, attempts)?;
+        }
+    }
+    Ok(())
+}
+```
+<!-- readme:end inprocessing-schedules -->
+
+The [paired inprocessing examples](docs/tasks/issue-33/WALKTHROUGH.md)
+show how these schedules spend the host request budget on the same CNF.
+They record the work and verify any model or refutation independently.
+
 ### How a random walk searches for a model
 
 Changing polarity or restart frequency still gives you CDCL. A random
@@ -438,7 +491,9 @@ then run `python3 scripts/check_readme.py --write`. Follow the
   A strategy can run repeated passes at root after search. The tests
   check rejected calls, resumption after a pass and refutations with
   clauses from both search and inprocessing.
-- **Planned** — [Comparison of inprocessing schedules](https://github.com/ozanerdem/sattle/issues/33).
+- **Implemented** — [Fixed and conflict-triggered inprocessing schedules](docs/tasks/issue-33/WALKTHROUGH.md).
+  Paired fixtures compare request sequences and work counts under matched
+  settings and check completed certificates against the original CNF.
 - **Implemented** — A pinned Rattle toolchain and a
   [CLI for one DIMACS formula](docs/tasks/issue-19/WALKTHROUGH.md).
   SAT and UNSAT output include evidence accepted by the standalone checker.

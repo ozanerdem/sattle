@@ -103,6 +103,44 @@ pub fn adaptive<S: SimplifyingSession>(s: &mut S) -> Result<(), S::Error> {
 }
 // readme:end adaptive
 
+// readme:start inprocessing-schedules
+fn simplify_between_searches<S: SimplifyingSession>(s: &mut S, attempts: u64)
+    -> Result<(), S::Error> {
+    if s.status() == Status::Searching && s.inspect().level > 0 {
+        s.restart()?;
+    }
+    if s.status() == Status::Searching {
+        s.inprocess(attempts)?;
+    }
+    Ok(())
+}
+
+pub fn fixed_inprocessing<S: SimplifyingSession>(s: &mut S, slice: u64, attempts: u64)
+    -> Result<(), S::Error> {
+    let mut slices = 0;
+    while s.status() == Status::Searching {
+        s.search(slice, Polarity::Positive, None)?;
+        slices += 1;
+        if slices == 2 {
+            simplify_between_searches(s, attempts)?;
+            slices = 0;
+        }
+    }
+    Ok(())
+}
+
+pub fn conflict_inprocessing<S: SimplifyingSession>(s: &mut S, slice: u64, attempts: u64)
+    -> Result<(), S::Error> {
+    while s.status() == Status::Searching {
+        let work = s.search(slice, Polarity::Positive, None)?;
+        if work.conflicts > 0 {
+            simplify_between_searches(s, attempts)?;
+        }
+    }
+    Ok(())
+}
+// readme:end inprocessing-schedules
+
 // Separate local search on the README formula only. Each pair lists the
 // variable indices in the first false clause. None means all clauses hold.
 // readme:start walk
@@ -317,6 +355,32 @@ fn main() {
     let mut negative = script(&[(Search(1, Negative, None), Sat, 0, 0)], 1);
     negative_first(&mut negative, 1).unwrap();
     assert_eq!(negative.status(), Sat);
+
+    let search = Search(1, Positive, None);
+    let fixed = [
+        (search, Searching, 1, 0), (search, Searching, 2, 0),
+        (Restart, Searching, 0, 0), (In(8), Searching, 0, 0),
+        (search, Searching, 1, 0), (search, Searching, 2, 0),
+        (Restart, Searching, 0, 0), (In(8), Searching, 0, 0),
+    ];
+    let mut periodic = script(&fixed, 8);
+    fixed_inprocessing(&mut periodic, 1, 8).unwrap();
+    assert_eq!(periodic.status(), Unknown);
+    assert!(periodic.steps.is_empty());
+    let mut exhausted = script(&fixed, 3);
+    fixed_inprocessing(&mut exhausted, 1, 8).unwrap();
+    assert_eq!(exhausted.status(), Unknown);
+    assert_eq!(exhausted.steps.len(), 5);
+
+    let conflicting = [
+        (search, Searching, 1, 0), (search, Searching, 1, 1),
+        (Restart, Searching, 0, 0), (In(8), Searching, 0, 0),
+        (search, Searching, 0, 1), (In(8), Unsat, 0, 1),
+    ];
+    let mut triggered = script(&conflicting, 6);
+    conflict_inprocessing(&mut triggered, 1, 8).unwrap();
+    assert_eq!(triggered.status(), Unsat);
+    assert!(triggered.steps.is_empty());
 
     assert_eq!(walk([false; 3], 1, 0), None);
     assert_eq!(walk([false; 3], 1, 1), Some([false, false, true]));
