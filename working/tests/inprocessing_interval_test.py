@@ -50,6 +50,7 @@ def check_schedule(steps, policy, limit, slice_size):
     interval = 2
     slices = 0
     expected = "search"
+    suspended = False
     level = 0
     for index, step in enumerate(steps, start=1):
         assert step.call == expected, (policy, index, expected, step)
@@ -61,7 +62,8 @@ def check_schedule(steps, policy, limit, slice_size):
             assert step.budget == slice_size and 0 < step.decisions <= slice_size
             assert step.attempts == step.additions == 0
             slices += 1
-            if policy != "no-inprocessing" and slices == interval:
+            due = step.learned > 0 if suspended else slices == interval
+            if policy != "no-inprocessing" and due:
                 expected = "restart" if level else "inprocess"
             else:
                 expected = "search"
@@ -73,7 +75,9 @@ def check_schedule(steps, policy, limit, slice_size):
             assert step.call == "inprocess" and step.before == level == 0
             assert step.budget == ATTEMPTS and 0 <= step.additions <= step.attempts <= ATTEMPTS
             assert step.decisions == 0
-            if policy == "increasing-inprocessing":
+            if policy == "deferred-inprocessing":
+                suspended = interval == 64 and step.additions == 0
+            if policy in ("increasing-inprocessing", "deferred-inprocessing"):
                 interval = min(interval * 2, 64) if step.additions == 0 else 2
             slices = 0
             expected = "search"
