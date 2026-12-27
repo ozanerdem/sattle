@@ -30,7 +30,7 @@ def report_intervals(trace, policy):
             slices += 1
         elif step.call == "inprocess":
             next_interval = interval
-            if policy == "increasing-inprocessing":
+            if policy in ("increasing-inprocessing", "deferred-inprocessing"):
                 next_interval = min(2 * interval, 64) if step.additions == 0 else 2
             passes.append(f"{slices}/{step.attempts}/{step.additions}/{next_interval}")
             interval = next_interval
@@ -40,18 +40,23 @@ def report_intervals(trace, policy):
     print(f"search slices since last pass: {slices}", flush=True)
 
 
-def run_panel(producer, checker, drat_wrapper, formulas, drat_trim, deadline):
+def run_panel(producer, checker, drat_wrapper, formulas, drat_trim, deadline,
+              *, cases=None, policies=None):
+    if cases is None:
+        cases = CASES
+    if policies is None:
+        policies = POLICIES
     counts = Counter()
-    if len(formulas) != len(CASES):
+    if len(formulas) != len(cases):
         raise ValueError("expected every predeclared formula")
     with TemporaryDirectory(dir=os.environ.get("TEST_TMPDIR")) as temp:
         directory = Path(temp)
-        for case, source in zip(CASES, formulas):
+        for case, source in zip(cases, formulas):
             name, variables, clauses, known, limit = case
             formula = Path(source)
             if formula.name != f"{name}.cnf":
                 raise ValueError(f"unexpected formula: {formula}, expected {name}")
-            for policy in POLICIES:
+            for policy in policies:
                 command = [producer, formula, policy, str(limit), "1", str(ATTEMPTS)]
                 primary = None
                 for attempt in ("primary", "replay"):
@@ -87,11 +92,11 @@ def run_panel(producer, checker, drat_wrapper, formulas, drat_trim, deadline):
                             print(f"failed: {error!r}", flush=True)
                     counts[policy, attempt, status] += 1
                     print(f"END {label} result={status} elapsed={monotonic() - started:.3f}s", flush=True)
-    for policy in POLICIES:
+    for policy in policies:
         for attempt in ("primary", "replay"):
             print(f"SUMMARY {policy} {attempt}: " + " ".join(
                 f"{status}={counts[policy, attempt, status]}" for status in OUTCOMES), flush=True)
-    if any(counts[policy, attempt, status] for policy in POLICIES
+    if any(counts[policy, attempt, status] for policy in policies
            for attempt in ("primary", "replay") for status in OUTCOMES[3:]):
         raise AssertionError("comparison incomplete or failed; see attempt results")
 

@@ -362,7 +362,11 @@ found productive passes after the interval grew, including at its
 eight larger formulas. Search only used fewer host requests on every
 matched conclusion. On a single-clause control with 65 declared
 variables, increasing intervals repeated restarts at the cap and reached
-its request limit. The policy remains experimental.
+its request limit. A [follow-up exploration](docs/tasks/issue-62/WALKTHROUGH.md)
+defers further capped restarts after an unproductive pass until search
+learns a clause. It reaches SAT on the 65-variable control, but on
+php-7-6 it requests 68 passes without adding a clause and exhausts its
+request limit. Both policies remain experimental.
 
 ### How a random walk searches for a model
 
