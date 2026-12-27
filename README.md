@@ -366,7 +366,13 @@ its request limit. A [follow-up exploration](docs/tasks/issue-62/WALKTHROUGH.md)
 defers further capped restarts after an unproductive pass until search
 learns a clause. It reaches SAT on the 65-variable control, but on
 php-7-6 it requests 68 passes without adding a clause and exhausts its
-request limit. Both policies remain experimental.
+request limit. A [minimum-interval exploration](docs/tasks/issue-64/WALKTHROUGH.md)
+requires both new learning and 16 or 64 search slices before resuming.
+Both candidates preserve the verified SAT result on the 65-variable
+control and recover productive passes on php-7-6. The 64-slice candidate
+matches the increasing policy's work counts on php-7-6, where all five
+compared policies exhaust the request limit. The policies remain
+experimental.
 
 ### How a random walk searches for a model
 
