@@ -133,6 +133,9 @@ Keep the candidate in the test harness. A further discriminating test
 would need a conflict-bearing development case where postponing a pass
 changes work to a verified conclusion, or a controlled comparison that
 isolates the effect of additions from the explicit restart schedule.
+[Issue #68](https://github.com/ozanerdem/sattle/issues/68) records the
+second test: replay through request 335 of `php-7-6`, execute or omit the
+first productive pass, then continue both arms with search only.
 
 The results come from one engineered delayed-learning case and one
 extended synthetic development case. They do not establish general
@@ -198,6 +201,17 @@ bazel run --jobs=1 //examples/strategies:strategies
 python3 scripts/check_readme.py
 python3 -B -m unittest discover -s scripts
 ```
+
+Independent review refined the boundary test at commit
+`e260696fa6a60551bfd39d79366705903ee66386`. The cases that learn by
+slice 64 now end at the 64th search call, and the test validates each
+trace with the existing schedule checker before summarizing it. All
+three tests passed on macOS and again on pinned Linux using the original
+measured harness and a separate copy of the revised test. The copied
+test matched the host by SHA-256
+`92808dfb05a868e6c37cbb7237b32e678dcc7eff10d362bcdd6fd824565b0e9f`.
+The measured experiment driver, policies, solver, inputs and native
+results are unchanged.
 
 The macOS fixture generation check, larger-driver test, four deferred
 driver tests and three new qualification tests passed. The macOS script
