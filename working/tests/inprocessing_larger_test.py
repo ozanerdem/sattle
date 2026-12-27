@@ -11,7 +11,7 @@ from time import monotonic
 
 from generate_inprocessing_panel import CASES
 from inprocessing_interval_test import (
-    ATTEMPTS, EXECUTION_SECONDS, POLICIES, run_command, verify,
+    ATTEMPTS, DEFERRED_MINIMUMS, EXECUTION_SECONDS, POLICIES, run_command, verify,
 )
 from inprocessing_schedule_test import Step
 
@@ -30,7 +30,7 @@ def report_intervals(trace, policy):
             slices += 1
         elif step.call == "inprocess":
             next_interval = interval
-            if policy in ("increasing-inprocessing", "deferred-inprocessing"):
+            if policy == "increasing-inprocessing" or policy in DEFERRED_MINIMUMS:
                 next_interval = min(2 * interval, 64) if step.additions == 0 else 2
             passes.append(f"{slices}/{step.attempts}/{step.additions}/{next_interval}")
             interval = next_interval

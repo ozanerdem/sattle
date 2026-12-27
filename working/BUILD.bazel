@@ -192,3 +192,25 @@ sh_test(
     ] + DEFERRED_PANEL,
     tags = ["manual", "runs_program"],
 )
+
+sh_test(
+    name = "inprocessing_minimum_test",
+    size = "large",
+    srcs = ["tests/inprocessing_minimum_test.py"],
+    args = [
+        "$(rootpath :session_candidate)",
+        "$(rootpath //certificate:check)",
+        "$(rootpath //:scripts/check_refutation.py)",
+    ] + ["$(rootpath " + fixture + ")" for fixture in DEFERRED_PANEL],
+    data = [
+        ":session_candidate",
+        "//certificate:check",
+        "//:scripts/check_refutation.py",
+        "tests/generate_inprocessing_panel.py",
+        "tests/inprocessing_deferred_test.py",
+        "tests/inprocessing_interval_test.py",
+        "tests/inprocessing_larger_test.py",
+        "tests/inprocessing_schedule_test.py",
+    ] + DEFERRED_PANEL,
+    tags = ["manual", "runs_program"],
+)
