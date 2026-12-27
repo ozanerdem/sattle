@@ -390,7 +390,15 @@ search learns a clause. It reaches SAT on the 65-variable control and
 preserves productive passes on php-6-5. On php-7-6, learning reactivates
 the policy 62 times, but none of its 68 passes adds a clause. All three
 policies exhaust the request limit on that formula. The candidate
-remains a test-only policy.
+remains a test-only policy. A [minimum-interval exploration](tasks/issue-64/EVIDENCE.md)
+requires both learning and a minimum of 16 or 64 search slices after an
+unproductive capped pass. Both candidates preserve the cap-65 SAT
+result and productive passes on php-6-5. On php-7-6, requiring 16 slices
+reduces reactivations from 62 to 13 and yields one productive pass.
+Requiring 64 slices reduces reactivations to three and yields two
+productive passes, matching the increasing policy's work counts.
+All five policies exhaust the request limit on php-7-6. The new
+candidates remain test-only policies.
 
 The engine pass requires decision level zero, propagation closure, no
 conflict, and a positive budget. It skips candidates whose literals already

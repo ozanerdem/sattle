@@ -14,6 +14,11 @@ from inprocessing_schedule_test import Step, VERDICTS, truth_status
 
 
 POLICIES = ("fixed-inprocessing", "increasing-inprocessing", "no-inprocessing")
+DEFERRED_MINIMUMS = {
+    "deferred-inprocessing": 1,
+    "deferred-16-inprocessing": 16,
+    "deferred-64-inprocessing": 64,
+}
 ATTEMPTS = 8
 # Leave time to report attempts before Bazel's 30-minute watchdog fires.
 EXECUTION_SECONDS = 1790
@@ -51,6 +56,8 @@ def check_schedule(steps, policy, limit, slice_size):
     slices = 0
     expected = "search"
     suspended = False
+    learned_during_suspension = False
+    minimum = DEFERRED_MINIMUMS.get(policy)
     level = 0
     for index, step in enumerate(steps, start=1):
         assert step.call == expected, (policy, index, expected, step)
@@ -62,7 +69,11 @@ def check_schedule(steps, policy, limit, slice_size):
             assert step.budget == slice_size and 0 < step.decisions <= slice_size
             assert step.attempts == step.additions == 0
             slices += 1
-            due = step.learned > 0 if suspended else slices == interval
+            if suspended:
+                learned_during_suspension |= step.learned > 0
+                due = slices >= minimum and learned_during_suspension
+            else:
+                due = slices == interval
             if policy != "no-inprocessing" and due:
                 expected = "restart" if level else "inprocess"
             else:
@@ -75,9 +86,10 @@ def check_schedule(steps, policy, limit, slice_size):
             assert step.call == "inprocess" and step.before == level == 0
             assert step.budget == ATTEMPTS and 0 <= step.additions <= step.attempts <= ATTEMPTS
             assert step.decisions == 0
-            if policy == "deferred-inprocessing":
+            if minimum is not None:
                 suspended = interval == 64 and step.additions == 0
-            if policy in ("increasing-inprocessing", "deferred-inprocessing"):
+                learned_during_suspension = False
+            if policy == "increasing-inprocessing" or minimum is not None:
                 interval = min(interval * 2, 64) if step.additions == 0 else 2
             slices = 0
             expected = "search"
