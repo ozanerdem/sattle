@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from inprocessing_delayed_test import padded_formula, qualifies, suspensions
+from inprocessing_interval_test import check_schedule
 from inprocessing_schedule_test import Step
 
 
@@ -26,8 +27,10 @@ class DelayedTraceTest(unittest.TestCase):
         prefix = self.prefix()
         for learning in (1, 64, 65, None):
             with self.subTest(learning=learning):
-                steps = prefix + self.searches(65, learning)
+                count = 64 if learning in (1, 64) else 65
+                steps = prefix + self.searches(count, learning)
                 steps[-1] = replace(steps[-1], status="Unknown")
+                check_schedule(steps, "deferred-64-inprocessing", len(steps), 1)
                 self.assertEqual(qualifies(steps), learning == 65)
                 record, = suspensions(steps)
                 self.assertEqual(record.start, len(prefix))
