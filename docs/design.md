@@ -384,6 +384,13 @@ the single clause `1 2`, increasing intervals twice restart after
 64 search slices and exhaust 256 host requests. The analogous
 64-variable control reaches SAT on its last 64-slice interval. The
 policy remains experimental, and runtime evaluation remains premature.
+A [follow-up exploration](tasks/issue-62/EVIDENCE.md) suspends further
+scheduled restarts and passes after an unproductive capped pass until
+search learns a clause. It reaches SAT on the 65-variable control and
+preserves productive passes on php-6-5. On php-7-6, learning reactivates
+the policy 62 times, but none of its 68 passes adds a clause. All three
+policies exhaust the request limit on that formula. The candidate
+remains a test-only policy.
 
 The engine pass requires decision level zero, propagation closure, no
 conflict, and a positive budget. It skips candidates whose literals already
