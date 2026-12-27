@@ -371,8 +371,13 @@ requires both new learning and 16 or 64 search slices before resuming.
 Both candidates preserve the verified SAT result on the 65-variable
 control and recover productive passes on php-7-6. The 64-slice candidate
 matches the increasing policy's work counts on php-7-6, where all five
-compared policies exhaust the request limit. The policies remain
-experimental.
+compared policies exhaust the request limit. A [delayed-learning exploration](docs/tasks/issue-66/WALKTHROUGH.md)
+adds 65 unused variables to php-6-5 so the deferred 64-slice policy learns
+at slice 69 during suspension. Increasing intervals encounter no conflict,
+and all three compared policies exhaust 512 requests. On php-7-6 with a
+higher limit, all three obtain verified refutations. Search only uses
+583 requests, compared with 725 for both scheduled policies. The policies
+remain experimental.
 
 ### How a random walk searches for a model
 

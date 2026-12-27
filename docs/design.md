@@ -397,7 +397,14 @@ result and productive passes on php-6-5. On php-7-6, requiring 16 slices
 reduces reactivations from 62 to 13 and yields one productive pass.
 Requiring 64 slices reduces reactivations to three and yields two
 productive passes, matching the increasing policy's work counts.
-All five policies exhaust the request limit on php-7-6. The new
+All five policies exhaust the request limit on php-7-6. A
+[delayed-learning exploration](tasks/issue-66/EVIDENCE.md) shifts php-6-5's
+variables by 65, leaving the first 65 unused. During suspension, the
+64-slice candidate first learns on slice 69. Increasing intervals restart
+before encountering a conflict. All three compared policies exhaust the
+512-request limit. On php-7-6 with a 2,048-request limit, both scheduled
+policies obtain verified refutations in 725 requests with seven productive
+passes. Search only obtains a verified refutation in 583 requests. The
 candidates remain test-only policies.
 
 The engine pass requires decision level zero, propagation closure, no
