@@ -86,7 +86,7 @@ def check_schedule(steps, policy, limit, slice_size):
 
 
 def verify(result, checker, drat_wrapper, drat_trim, directory, formula, policy,
-           limit, slice_size, deadline):
+           limit, slice_size, deadline, known_status=None):
     result.check_returncode()
     steps = [Step.parse(line) for line in result.stderr.decode().splitlines()]
     check_schedule(steps, policy, limit, slice_size)
@@ -95,7 +95,6 @@ def verify(result, checker, drat_wrapper, drat_trim, directory, formula, policy,
     if status == "Unknown":
         assert result.stdout == VERDICTS[status] + b"\n"
     else:
-        assert status == truth_status(formula)
         candidate = directory / "candidate.cert"
         candidate.write_bytes(result.stdout)
         print("standalone certificate check", flush=True)
@@ -106,6 +105,8 @@ def verify(result, checker, drat_wrapper, drat_trim, directory, formula, policy,
             print("external RUP check", flush=True)
             run_command([sys.executable, drat_wrapper, "--drat-trim", drat_trim, formula, proof],
                         deadline).check_returncode()
+        expected = truth_status(formula) if known_status is None else known_status
+        assert status == expected, (formula, status, expected)
     calls = Counter(step.call for step in steps)
     work = tuple(sum(getattr(step, field) for step in steps) for field in
                  ("decisions", "propagations", "conflicts", "learned", "attempts", "additions"))

@@ -130,3 +130,39 @@ sh_test(
     ],
     tags = ["manual", "runs_program"],
 )
+
+LARGER_PANEL = [
+    "tests/fixtures/inprocessing-larger/" + name + ".cnf"
+    for name in [
+        "blocks-6",
+        "planted-24",
+        "planted-40",
+        "php-5-5",
+        "php-4-3",
+        "php-5-4",
+        "php-6-5",
+        "php-7-6",
+        "cap-64",
+        "cap-65",
+    ]
+]
+
+sh_test(
+    name = "inprocessing_larger_test",
+    size = "large",
+    srcs = ["tests/inprocessing_larger_test.py"],
+    args = [
+        "$(rootpath :session_candidate)",
+        "$(rootpath //certificate:check)",
+        "$(rootpath //:scripts/check_refutation.py)",
+    ] + ["$(rootpath " + fixture + ")" for fixture in LARGER_PANEL],
+    data = [
+        ":session_candidate",
+        "//certificate:check",
+        "//:scripts/check_refutation.py",
+        "tests/generate_inprocessing_panel.py",
+        "tests/inprocessing_interval_test.py",
+        "tests/inprocessing_schedule_test.py",
+    ] + LARGER_PANEL,
+    tags = ["manual", "runs_program"],
+)
