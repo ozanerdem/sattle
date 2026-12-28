@@ -8,7 +8,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from inprocessing_single_pass_test import PREFIX, SUFFIX, check_trace, limits, main, source_steps
+from inprocessing_single_pass_test import PREFIX, SUFFIX, TERMINAL, check_trace, limits, main, source_steps
 from inprocessing_schedule_test import Step
 
 REPO = Path(__file__).resolve().parents[2]
@@ -83,6 +83,79 @@ class BoundaryTests(unittest.TestCase):
                     main("producer", "checker", "wrapper", FORMULA, SOURCE_PATH)
                 self.assertEqual(output.getvalue().count("result=Timeout"), expected_timeouts)
                 self.assertEqual(output.getvalue().count("END "), 4)
+
+
+class TerminalBoundaryTests(unittest.TestCase):
+    def setUp(self):
+        self.source = source_steps(SOURCE_PATH, TERMINAL)
+        steps = [Step.parse(line) for line in self.source[:TERMINAL.prefix]]
+        work = [sum(getattr(step, field) for step in steps) for field in
+                ("decisions", "propagations", "conflicts", "learned")]
+        self.boundary = ["root-view Searching 0 0 true " + " ".join(map(str, work))] + [
+            f"root-value {i} Some(None)" for i in range(1, 43)]
+
+    def trace(self, policy, suffix, selected=None):
+        if selected is None:
+            selected = self.source[TERMINAL.prefix:] if policy == "terminal-pass" else []
+        return "\n".join(self.source[:TERMINAL.prefix] + self.boundary + selected + suffix).encode()
+
+    def check(self, policy, output, limit=None):
+        return check_trace(output, self.source, policy,
+                           limits(policy, TERMINAL) if limit is None else limit, TERMINAL)
+
+    def test_terminal_pass_and_omit_have_equal_suffix_capacity(self):
+        self.assertEqual(limits("terminal-pass", TERMINAL), 2048)
+        self.assertEqual(limits("omit-terminal-pass", TERMINAL), 2047)
+        for policy, suffix, counts in (
+            ("terminal-pass", [], (724, 1, 0)),
+            ("omit-terminal-pass", [SEARCH + "Unsat"], (724, 0, 1)),
+        ):
+            boundary, phases, status = self.check(policy, self.trace(policy, suffix))
+            self.assertEqual(boundary, self.boundary)
+            self.assertEqual(tuple(map(len, phases)), counts)
+            self.assertEqual(status, "Unsat")
+        exhausted = [SEARCH + "Searching"] * (TERMINAL.suffix - 1) + [SEARCH + "Unknown"]
+        self.assertEqual(self.check("omit-terminal-pass",
+                                    self.trace("omit-terminal-pass", exhausted))[2], "Unknown")
+
+    def test_rejects_omission_divergence_and_requests_after_terminal_pass(self):
+        pass_record = self.source[-1]
+        for policy, output in (
+            ("terminal-pass", self.trace("terminal-pass", [SEARCH + "Unsat"])),
+            ("terminal-pass", self.trace("terminal-pass", [], selected=[])),
+            ("terminal-pass", self.trace("terminal-pass", [], selected=[pass_record.replace("15", "14")])),
+            ("terminal-pass", self.trace("terminal-pass", []).replace(self.source[723].encode(), b"bad", 1)),
+            ("omit-terminal-pass", self.trace("omit-terminal-pass", [], selected=[pass_record])),
+        ):
+            with self.assertRaises(AssertionError):
+                self.check(policy, output)
+
+    def test_rejects_incomplete_excess_or_discontinuous_suffix(self):
+        policy = "omit-terminal-pass"
+        for suffix in ([], [SEARCH + "Unknown"], [SEARCH + "Searching"],
+                       [SEARCH + "Searching"] * TERMINAL.suffix + [SEARCH + "Unsat"],
+                       ["search 1 1 1 0 0 0 0 1 0 Unsat"]):
+            with self.assertRaises(AssertionError):
+                self.check(policy, self.trace(policy, suffix))
+
+    def test_terminal_replay_and_common_root_validation(self):
+        execute = self.trace("terminal-pass", [])
+        omit = self.trace("omit-terminal-pass", [SEARCH + "Unsat"])
+        candidate = b"s UNSATISFIABLE\n"
+        result = lambda trace: subprocess.CompletedProcess([], 0, candidate, trace)
+        changed_boundary = omit.replace(b"root-view Searching 0 0", b"root-view Searching 0 1").replace(
+            b"root-value 42 Some(None)", b"root-value 42 Some(Some(true))")
+        for results in (
+            [result(execute), result(execute), result(changed_boundary), result(omit)],
+            [result(execute), result(execute), result(omit),
+             subprocess.CompletedProcess([], 0, candidate + b"0\n", omit)],
+        ):
+            with (patch.dict("os.environ", {"DRAT_TRIM": "checker"}),
+                  patch("inprocessing_single_pass_test.run_command", side_effect=results),
+                  patch("inprocessing_single_pass_test.verify_certificate"),
+                  redirect_stdout(StringIO())):
+                with self.assertRaisesRegex(AssertionError, "ablation verification failed"):
+                    main("producer", "checker", "wrapper", FORMULA, SOURCE_PATH, "terminal")
 
 
 if __name__ == "__main__":

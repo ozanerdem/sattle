@@ -410,7 +410,13 @@ passes. Search only obtains a verified refutation in 583 requests. A
 productive pass. Both arms obtain verified refutations after 291
 further search calls, with identical suffix request records. Executing
 the pass costs one additional host request and eight simplification
-attempts. The candidates remain test-only policies.
+attempts. A [final-pass exploration](tasks/issue-70/EVIDENCE.md)
+replays through request 724 of the same schedule. The selected pass
+derives UNSAT with six simplification attempts, four additions, 15
+propagations and one conflict. Omitting the pass yields a refutation
+after one search decision, 30 propagations and two conflicts. Both
+alternatives conclude in 725 requests. The candidates remain test-only
+policies.
 
 The engine pass requires decision level zero, propagation closure, no
 conflict, and a positive budget. It skips candidates whose literals already
