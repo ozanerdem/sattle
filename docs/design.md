@@ -404,8 +404,13 @@ variables by 65, leaving the first 65 unused. During suspension, the
 before encountering a conflict. All three compared policies exhaust the
 512-request limit. On php-7-6 with a 2,048-request limit, both scheduled
 policies obtain verified refutations in 725 requests with seven productive
-passes. Search only obtains a verified refutation in 583 requests. The
-candidates remain test-only policies.
+passes. Search only obtains a verified refutation in 583 requests. A
+[single-pass exploration](tasks/issue-68/EVIDENCE.md) restores the same
+335-request prefix on php-7-6 and either executes or omits the first
+productive pass. Both arms obtain verified refutations after 291
+further search calls, with identical suffix request records. Executing
+the pass costs one additional host request and eight simplification
+attempts. The candidates remain test-only policies.
 
 The engine pass requires decision level zero, propagation closure, no
 conflict, and a positive budget. It skips candidates whose literals already

@@ -101,12 +101,8 @@ def check_schedule(steps, policy, limit, slice_size):
                 assert index == limit
 
 
-def verify(result, checker, drat_wrapper, drat_trim, directory, formula, policy,
-           limit, slice_size, deadline, known_status=None):
-    result.check_returncode()
-    steps = [Step.parse(line) for line in result.stderr.decode().splitlines()]
-    check_schedule(steps, policy, limit, slice_size)
-    status = steps[-1].status
+def verify_certificate(result, status, checker, drat_wrapper, drat_trim, directory,
+                       formula, deadline, known_status=None):
     assert result.stdout.splitlines()[0] == VERDICTS[status]
     if status == "Unknown":
         assert result.stdout == VERDICTS[status] + b"\n"
@@ -123,6 +119,16 @@ def verify(result, checker, drat_wrapper, drat_trim, directory, formula, policy,
                         deadline).check_returncode()
         expected = truth_status(formula) if known_status is None else known_status
         assert status == expected, (formula, status, expected)
+
+
+def verify(result, checker, drat_wrapper, drat_trim, directory, formula, policy,
+           limit, slice_size, deadline, known_status=None):
+    result.check_returncode()
+    steps = [Step.parse(line) for line in result.stderr.decode().splitlines()]
+    check_schedule(steps, policy, limit, slice_size)
+    status = steps[-1].status
+    verify_certificate(result, status, checker, drat_wrapper, drat_trim, directory,
+                       formula, deadline, known_status)
     calls = Counter(step.call for step in steps)
     work = tuple(sum(getattr(step, field) for step in steps) for field in
                  ("decisions", "propagations", "conflicts", "learned", "attempts", "additions"))
