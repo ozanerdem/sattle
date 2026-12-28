@@ -376,8 +376,12 @@ adds 65 unused variables to php-6-5 so the deferred 64-slice policy learns
 at slice 69 during suspension. Increasing intervals encounter no conflict,
 and all three compared policies exhaust 512 requests. On php-7-6 with a
 higher limit, all three obtain verified refutations. Search only uses
-583 requests, compared with 725 for both scheduled policies. The policies
-remain experimental.
+583 requests, compared with 725 for both scheduled policies. A
+[single-pass exploration](docs/tasks/issue-68/WALKTHROUGH.md) replays the
+335 requests before the first productive pass on php-7-6. Executing or
+omitting that pass yields identical suffix request records and verified
+refutations. The pass adds one clause and costs one extra request and
+eight simplification attempts. The policies remain experimental.
 
 ### How a random walk searches for a model
 
