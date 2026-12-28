@@ -79,8 +79,9 @@ attempts on this case, while preserving the same measured search work
 and verified conclusion. The original clause with its false literal at
 root already imposes the shortened clause's requirement. The matching
 suffix traces and certificates show that making it explicit did not
-change the recorded search sequence. This result covers one pass on one synthetic development formula.
-Individual watch visits and runtime remain unmeasured. The concrete engine ran in unproved mode. Independent
+change the recorded search sequence. This result covers one pass on one
+synthetic development formula. Individual watch visits and runtime
+remain unmeasured. The concrete engine ran in unproved mode. Independent
 certificate checking establishes the validity of these four concrete
 refutations.
 
@@ -127,8 +128,8 @@ The following regression checks passed in pinned Linux. The
 qualification at 65 padded variables and the same six UNKNOWN and six
 verified UNSAT matched outcomes as issue #66. All six primary/replay
 pairs matched. All 12 candidate and request records also match the
-source logs from issue #66. The strategy example printed `Strategy examples passed`
-and all nine tests in the script suite passed. The new driver tests
+source logs from issue #66. The strategy example printed
+`Strategy examples passed` and all nine tests in the script suite passed. The new driver tests
 cover exact source records, the root observation boundary, equal suffix
 budgets, absence of later restarts, and incomplete or excess suffixes.
 The fixture generator and existing driver checks also passed.
@@ -152,5 +153,27 @@ after the native runs. The macOS fixture and driver tests passed. The
 macOS script suite passed five tests and skipped four because the Linux
 checker was unavailable there. Those four passed in Linux as recorded
 above. The README and whitespace checks passed on the final host changes.
+
+## Review correction and rerun
+
+Independent correctness review identified that an incomplete attempt
+could leave the verification target green. Commit
+`fac6709bdc03b1dcbd67879a395eecfd0a4214b9` makes timeouts and
+unattempted runs fail the verification target after printing every
+attempt's status. This preserves the raw observations for reporting an
+inconclusive experiment. The new focused test exercises an all-timeout
+run and a timed-out replay. All five focused tests passed on macOS and
+in pinned Linux.
+
+The two revised Python files were copied from the correction commit to
+the same isolated native snapshot and checked by SHA-256 against the
+host. The ablation target passed again in 3.4 seconds. All four rerun
+candidate and producer trace pairs match the original attempts exactly,
+including prefix, root observations and suffix. Both checkers passed
+again on every refutation. The rerun changes only recorded elapsed
+and checker verification times in the output. The rerun log SHA-256 is
+`ea5104b35797ee26e4e2cdee8a6a4b16ad7b7acd94c9f5ce9add73c00887bd8a`.
+The solver, inputs, candidate policies and recorded primary results are
+identical to the original experiment.
 
 README updated — Combine preprocessing and inprocessing and the design's Preprocessing and inprocessing section describe the matched single-pass result. The raw request records and independently checked refutations verify these claims. Current status and public strategy, CLI and examples describe the existing shipped capabilities because this change adds only a test-harness experiment.
