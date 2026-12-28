@@ -79,12 +79,13 @@ fn check_increasing_interval() {
 }
 
 fn increasing_inprocessing<S: SimplifyingSession>(
-    session: &mut S, slice: u64, attempts: u64,
-) -> Result<(), SearchError> {
+    session: &mut S, slice: u64, attempts: u64, stop_before_pass: Option<u64>,
+) -> Result<bool, SearchError> {
     if slice == 0 { return Err(SearchError::ZeroDecisions); }
     if attempts == 0 { return Err(SearchError::ZeroInprocessBudget); }
     let mut interval = 2;
     let mut slices = 0;
+    let mut completed_passes = 0;
     while session.status() == Status::Searching {
         session.search(slice, Polarity::Positive, None)?;
         slices += 1;
@@ -93,13 +94,17 @@ fn increasing_inprocessing<S: SimplifyingSession>(
                 session.restart()?;
             }
             if session.status() == Status::Searching {
+                if stop_before_pass == Some(completed_passes + 1) {
+                    return Ok(true);
+                }
                 let work = session.inprocess(attempts)?;
+                completed_passes += 1;
                 interval = next_interval(interval, work.additions);
                 slices = 0;
             }
         }
     }
-    Ok(())
+    Ok(false)
 }
 
 fn deferred_inprocessing<S: SimplifyingSession>(
@@ -144,8 +149,30 @@ fn no_inprocessing<S: StrategySession>(session: &mut S, slice: u64) -> Result<()
     Ok(())
 }
 
+// The ninth pass on php-7-6 was the first productive pass in issue #66.
+// Start both arms at the same boundary after its scheduled restart.
+fn single_pass_ablation<S: SimplifyingSession>(
+    session: &mut S, slice: u64, attempts: u64, execute_pass: bool,
+) -> Result<(), SearchError> {
+    let reached = increasing_inprocessing(session, slice, attempts, Some(9))?;
+    assert!(reached, "search ended before the selected pass");
+    let view = session.inspect();
+    assert_eq!(view.status, Status::Searching);
+    assert_eq!(view.level, 0);
+    eprintln!("root-view {:?} {} {} {} {} {} {} {}", view.status, view.level,
+        view.assigned, view.can_search, view.total.decisions, view.total.propagations,
+        view.total.conflicts, view.total.learned);
+    for variable in 1..=42 {
+        eprintln!("root-value {} {:?}", variable, session.value(variable));
+    }
+    if execute_pass {
+        session.inprocess(attempts)?;
+    }
+    no_inprocessing(session, slice)
+}
+
 fn run() -> Result<(), &'static str> {
-    let usage = "usage: session_candidate FORMULA.cnf negative|positive-restart|fixed-inprocessing|conflict-inprocessing|increasing-inprocessing|deferred-inprocessing|deferred-16-inprocessing|deferred-64-inprocessing|no-inprocessing [LIMIT SLICE ATTEMPTS]";
+    let usage = "usage: session_candidate FORMULA.cnf negative|positive-restart|fixed-inprocessing|conflict-inprocessing|increasing-inprocessing|deferred-inprocessing|deferred-16-inprocessing|deferred-64-inprocessing|no-inprocessing|single-pass|omit-pass [LIMIT SLICE ATTEMPTS]";
     let mut args = env::args_os().skip(1);
     let path = args.next().ok_or(usage)?;
     if path.as_os_str().as_encoded_bytes() == b"--check-increasing-interval" && args.next().is_none() {
@@ -155,7 +182,7 @@ fn run() -> Result<(), &'static str> {
     let policy = args.next().ok_or(usage)?;
     let schedule = matches!(policy.as_os_str().as_encoded_bytes(),
         b"fixed-inprocessing" | b"conflict-inprocessing" | b"increasing-inprocessing" |
-        b"deferred-inprocessing" | b"deferred-16-inprocessing" | b"deferred-64-inprocessing" | b"no-inprocessing");
+        b"deferred-inprocessing" | b"deferred-16-inprocessing" | b"deferred-64-inprocessing" | b"no-inprocessing" | b"single-pass" | b"omit-pass");
     let (limit, slice, attempts) = if schedule {
         let mut number = || -> Result<u64, &'static str> {
             args.next().ok_or(usage)?.to_str().ok_or(usage)?.parse().map_err(|_| usage)
@@ -181,7 +208,7 @@ fn run() -> Result<(), &'static str> {
             conflict_inprocessing(&mut RecordingSession { session: access }, slice, attempts)
         }),
         b"increasing-inprocessing" => run_strategy(&mut session, |access| {
-            increasing_inprocessing(&mut RecordingSession { session: access }, slice, attempts)
+            increasing_inprocessing(&mut RecordingSession { session: access }, slice, attempts, None).map(|_| ())
         }),
         b"deferred-inprocessing" => run_strategy(&mut session, |access| {
             deferred_inprocessing(&mut RecordingSession { session: access }, slice, attempts, 1)
@@ -191,6 +218,10 @@ fn run() -> Result<(), &'static str> {
         }),
         b"deferred-64-inprocessing" => run_strategy(&mut session, |access| {
             deferred_inprocessing(&mut RecordingSession { session: access }, slice, attempts, 64)
+        }),
+        b"single-pass" | b"omit-pass" => run_strategy(&mut session, |access| {
+            let execute_pass = policy.as_os_str().as_encoded_bytes() == b"single-pass";
+            single_pass_ablation(&mut RecordingSession { session: access }, slice, attempts, execute_pass)
         }),
         b"no-inprocessing" => run_strategy(&mut session, |access| {
             no_inprocessing(&mut RecordingSession { session: access }, slice)
