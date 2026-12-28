@@ -81,7 +81,7 @@ def check_trace(trace, source, policy, limit):
 
 
 def report(phases):
-    for name, steps in zip(("prefix", "pass", "suffix", "total"), (*phases, sum(phases, [])), strict=True):
+    for name, steps in zip(("prefix", "pass", "suffix", "total"), (*phases, sum(phases, []))):
         calls = Counter(step.call for step in steps)
         work = [sum(getattr(step, field) for step in steps) for field in
                 ("decisions", "propagations", "conflicts", "learned", "attempts", "additions")]
@@ -138,6 +138,8 @@ def main(producer, checker, drat_wrapper, formula, source):
                 print(f"END {label} result={status} elapsed={monotonic() - started:.3f}s", flush=True)
     print(f"SUMMARY {dict(Counter(outcomes))}", flush=True)
     assert "Failed" not in outcomes, "ablation verification failed"
+    if any(status in ("Timeout", "NotReached") for status in outcomes):
+        raise TimeoutError("experiment incomplete; see attempt results")
 
 
 if __name__ == "__main__":

@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
 """Check the source replay and phase boundaries without the native producer."""
 
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+import subprocess
 import unittest
+from unittest.mock import patch
 
-from inprocessing_single_pass_test import PREFIX, SUFFIX, check_trace, limits, source_steps
+from inprocessing_single_pass_test import PREFIX, SUFFIX, check_trace, limits, main, source_steps
 from inprocessing_schedule_test import Step
 
-SOURCE = source_steps(Path(__file__).resolve().parents[2] / "docs/tasks/issue-66/TRACE.txt")
+REPO = Path(__file__).resolve().parents[2]
+SOURCE_PATH = REPO / "docs/tasks/issue-66/TRACE.txt"
+FORMULA = REPO / "working/tests/fixtures/inprocessing-larger/php-7-6.cnf"
+SOURCE = source_steps(SOURCE_PATH)
 STEPS = [Step.parse(line) for line in SOURCE[:PREFIX]]
 WORK = [sum(getattr(step, field) for step in STEPS) for field in
         ("decisions", "propagations", "conflicts", "learned")]
@@ -57,6 +64,25 @@ class BoundaryTests(unittest.TestCase):
             check_trace(output.replace(b"root-value 42 Some(None)\n", b""), SOURCE, policy, limits(policy))
         with self.assertRaises(AssertionError):
             check_trace(trace(policy, [SOURCE[PREFIX - 1], SEARCH + "Unsat"]), SOURCE, policy, limits(policy))
+
+
+    def test_incomplete_attempts_fail_the_target(self):
+        pass_result = subprocess.CompletedProcess([], 0, b"s UNSATISFIABLE\n",
+                                                  trace("single-pass", [SEARCH + "Unsat"]))
+        omit_result = subprocess.CompletedProcess([], 0, b"s UNSATISFIABLE\n",
+                                                  trace("omit-pass", [SEARCH + "Unsat"]))
+        for results, expected_timeouts in (
+            ([TimeoutError()] * 4, 4),
+            ([pass_result, TimeoutError(), omit_result, omit_result], 1),
+        ):
+            with (patch.dict("os.environ", {"DRAT_TRIM": "checker"}),
+                  patch("inprocessing_single_pass_test.run_command", side_effect=results),
+                  patch("inprocessing_single_pass_test.verify_certificate"),
+                  redirect_stdout(StringIO()) as output):
+                with self.assertRaisesRegex(TimeoutError, "experiment incomplete"):
+                    main("producer", "checker", "wrapper", FORMULA, SOURCE_PATH)
+                self.assertEqual(output.getvalue().count("result=Timeout"), expected_timeouts)
+                self.assertEqual(output.getvalue().count("END "), 4)
 
 
 if __name__ == "__main__":
