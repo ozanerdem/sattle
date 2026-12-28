@@ -381,7 +381,12 @@ higher limit, all three obtain verified refutations. Search only uses
 335 requests before the first productive pass on php-7-6. Executing or
 omitting that pass yields identical suffix request records and verified
 refutations. The pass adds one clause and costs one extra request and
-eight simplification attempts. The policies remain experimental.
+eight simplification attempts. A [final-pass exploration](docs/tasks/issue-70/WALKTHROUGH.md)
+replays 724 requests on php-7-6. Executing the terminal pass or
+omitting it and continuing search reaches verified UNSAT in 725
+requests. The pass uses six simplification attempts and four additions
+and saves one decision, 15 propagations and one conflict. The policies
+remain experimental.
 
 ### How a random walk searches for a model
 
