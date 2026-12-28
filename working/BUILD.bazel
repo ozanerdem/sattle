@@ -263,3 +263,27 @@ sh_test(
     ],
     tags = ["manual", "runs_program"],
 )
+
+sh_test(
+    name = "inprocessing_terminal_pass_test",
+    size = "large",
+    srcs = ["tests/inprocessing_single_pass_test.py"],
+    args = [
+        "$(rootpath :session_candidate)",
+        "$(rootpath //certificate:check)",
+        "$(rootpath //:scripts/check_refutation.py)",
+        "$(rootpath tests/fixtures/inprocessing-larger/php-7-6.cnf)",
+        "$(rootpath //:docs/tasks/issue-66/TRACE.txt)",
+        "terminal",
+    ],
+    data = [
+        ":session_candidate",
+        "//certificate:check",
+        "//:scripts/check_refutation.py",
+        "//:docs/tasks/issue-66/TRACE.txt",
+        "tests/fixtures/inprocessing-larger/php-7-6.cnf",
+        "tests/inprocessing_interval_test.py",
+        "tests/inprocessing_schedule_test.py",
+    ],
+    tags = ["manual", "runs_program"],
+)
