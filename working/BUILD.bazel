@@ -214,3 +214,29 @@ sh_test(
     ] + DEFERRED_PANEL,
     tags = ["manual", "runs_program"],
 )
+
+DELAYED_PANEL = [
+    "tests/fixtures/inprocessing-larger/" + name + ".cnf"
+    for name in ["php-6-5", "php-7-6"]
+]
+
+sh_test(
+    name = "inprocessing_delayed_test",
+    size = "large",
+    srcs = ["tests/inprocessing_delayed_test.py"],
+    args = [
+        "$(rootpath :session_candidate)",
+        "$(rootpath //certificate:check)",
+        "$(rootpath //:scripts/check_refutation.py)",
+    ] + ["$(rootpath " + fixture + ")" for fixture in DELAYED_PANEL],
+    data = [
+        ":session_candidate",
+        "//certificate:check",
+        "//:scripts/check_refutation.py",
+        "tests/generate_inprocessing_panel.py",
+        "tests/inprocessing_interval_test.py",
+        "tests/inprocessing_larger_test.py",
+        "tests/inprocessing_schedule_test.py",
+    ] + DELAYED_PANEL,
+    tags = ["manual", "runs_program"],
+)
